@@ -5,6 +5,7 @@ A browser game set in a true-scale model of Oslo, seen from above. Walk, cycle, 
 - **Explore freely:** go wherever you like, by day or night, in summer or snow.
 - **Race:** ten linked legs between landmarks, against the clock.
 - **Bike courier:** a ten minute shift with orders between real shops and street addresses.
+- **Paraglider:** take off from Holmenkollen, find rising air and land on a mark.
 
 ## Run it
 
@@ -26,6 +27,7 @@ Players type a name to begin. Each name's best results are saved in the player's
 - `online.js` holds the server's address. Without contact the game works as usual and sends the results later.
 - There is no login. Each browser makes a random key, and others only see a hash of it.
 - Every leg time is sent with the route that was travelled, and the server refuses times that do not fit (`server/src/check.js`).
+- Flights are checked the same way, except landing points and courier pay, which only have a ceiling.
 - To hide a name from the lists, add it to `server/src/hidden-names.json`.
 - Tests: in `server/`, run `npm install`, then `npm run dev -- --var "PAGES:http://localhost:8126"`, and `npm test` in another terminal.
 
@@ -38,7 +40,7 @@ Live races still only work in the Claude version (`Net` in `race.js`).
 | `main.js` | Loading, controls, on-screen display and map |
 | `sim.js` | Player, vehicles, traffic and pedestrians |
 | `transit.js` | Metro, tram and bus lines and timetable |
-| `race.js`, `courier.js` | The rules of each game, and the menu |
+| `race.js`, `courier.js`, `flight.js` | The rules of each game, and the menu |
 | `online.js`, `server/` | Shared records: the game's side, and the server |
 | `gfx.js`, `worker.js` | Drawing, and building the 3D shapes |
 | `common.js`, `earcut.js` | Data decoder, polygon triangulation |

@@ -9,21 +9,23 @@ let mem={best:[],tot:0,run:null,wp:{}};try{mem={...mem,...JSON.parse(localStorag
 // players by the name they type: each name has its own best times on this device. The one playing now sits directly in mem
 const nameOf=v=>typeof v==='string'?[...v.normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu,' ').replace(/\s+/g,' ').trim()].slice(0,20).join('').trim():'',okName=n=>/[\p{L}\p{N}]/u.test(n),keyOf=n=>'p_'+n.toLowerCase();
 if(!mem.P||typeof mem.P!=='object')mem.P={};mem.me=nameOf(mem.me);if(!okName(mem.me))mem.me='';
-const mine=()=>({n:mem.me,best:mem.best,tot:mem.tot,run:mem.run,courier:mem.courier});
+const mine=()=>({n:mem.me,best:mem.best,tot:mem.tot,run:mem.run,courier:mem.courier,fly:mem.fly});
 const keep=()=>{if(mem.me)mem.P[keyOf(mem.me)]=mine();try{localStorage.setItem('oslo-race-3',JSON.stringify(mem))}catch(e){}};
 const ghostKey=(i,k=keyOf(mem.me))=>'oslo-ghost3-'+i+(k===mem.first?'':'-'+k);
 function setName(v){
   const n=nameOf(v);if(!okName(n))return false;const k=keyOf(n);
-  if(mem.me){keep();const o=keyOf(mem.me),q=mem.P[o];if(o!==k&&!q.best.some(Boolean)&&!q.tot&&!q.run&&!q.courier?.best&&o!==mem.first)delete mem.P[o]}
+  if(mem.me){keep();const o=keyOf(mem.me),q=mem.P[o];if(o!==k&&!q.best.some(Boolean)&&!q.tot&&!q.run&&!q.courier?.best&&!q.fly?.some(Boolean)&&o!==mem.first)delete mem.P[o]}
   // times from before there were names go to the first name typed here
   else if(!mem.first){mem.first=k;if(!mem.P[k])mem.P[k]=mine()}
-  const q=mem.P[k]||{};mem.me=okName(nameOf(q.n))?nameOf(q.n):n;mem.best=Array.isArray(q.best)?q.best:[];mem.tot=q.tot||0;mem.run=q.run||null;mem.courier=q.courier;keep();Net.pull();menu();return true}
+  const q=mem.P[k]||{};mem.me=okName(nameOf(q.n))?nameOf(q.n):n;mem.best=Array.isArray(q.best)?q.best:[];mem.tot=q.tot||0;mem.run=q.run||null;mem.courier=q.courier;mem.fly=Array.isArray(q.fly)?q.fly:undefined;keep();Net.pull();menu();return true}
 const mode=()=>pl.ride?4:pl.tun?5:!pl.car?0:pl.car.ty===8?1:pl.car.ty===9?2:3;
 const away=()=>{const g=LEG[S.leg].e;return Math.hypot(g[0]-pl.x,g[1]-pl.y)};
-hooks.racing=()=>/^(run|count|brief|done|hurt|cbrief|ccount|courier|cdone)$/.test(S.mode);
+hooks.racing=()=>/^(run|count|brief|done|hurt|cbrief|ccount|courier|cdone|fmenu|fbrief|fcount|fly|fdown|fsink|fdone)$/.test(S.mode);
 // metro exits follow the player's own plan, otherwise the nearest stairs
 hooks.exit=()=>S.wp[S.wi]||null;
 
+// flights: three trips on time, then landing points and distance, where more is better
+const LEGF=[0,1,2,3,4],flBest=(a,b)=>LEGF.map(i=>{const x=a?.[i]||0,y=b?.[i]||0;return x&&y?(i<3?Math.min(x,y):Math.max(x,y)):x||y});
 // ---------- shared times, ghosts and live players
 const Net={db:null,user:null,room:null,id:null,times:new Map(),names:{},peers:[],raw:{},seen:new Set(),t:0,ok:false,
   async init(){
@@ -32,15 +34,15 @@ const Net={db:null,user:null,room:null,id:null,times:new Map(),names:{},peers:[]
     use('db').then(d=>{this.db=d;if(!d){this.paint();return}d.collection('times').onSnapshot(s=>{this.ok=true;this.times.clear();this.raw={};for(const q of s.docs){const raw=q.data()||{};this.raw[q.id]=raw;this.times.set(q.id,this.list(raw))}this.live=!s.metadata?.fromCache;this.who([...this.times.keys()]);this.pull()},()=>{this.ok=false;this.paint()})});
     use('room').then(r=>{this.room=r;if(!r)return;r.onPeers(c=>{this.peers=c.peers.filter(p=>!p.sameTab&&p.kind==='viewer');this.who(this.peers.map(p=>p.by).filter(Boolean));for(const p of c.joined)if(p.presence?.go?.id)this.seen.add(p.presence.go.id);for(const p of c.updated){const g=p.presence?.go;if(!p.sameTab&&g&&typeof g.id==='string'&&!this.seen.has(g.id)){this.seen.add(g.id);invite(g.id,this.peer(p))}}this.online()},()=>{this.peers=[];this.online()})})},
   // the named players in one account's record; times from before there were names have an empty name
-  list(raw){const ok=t=>typeof t==='number'&&isFinite(t)&&t>15&&t<36000?t:0,kr=v=>typeof v==='number'&&v>0&&v<20000?Math.round(v):0,one=(n,v,c)=>({n,l:LEG.map((_,i)=>ok(v?.l?.[i])),m:LEG.map((_,i)=>String(v?.m?.[i]??'').slice(0,40)),tot:ok(v?.tot),kr:kr(c)});
+  list(raw){const ok=t=>typeof t==='number'&&isFinite(t)&&t>15&&t<36000?t:0,kr=v=>typeof v==='number'&&v>0&&v<20000?Math.round(v):0,fl=v=>LEGF.map((_,i)=>{const x=v?.fl?.[i];return i<3?ok(x):typeof x==='number'&&x>0&&x<(i===3?301:26000)?Math.round(x):0}),one=(n,v,c)=>({n,l:LEG.map((_,i)=>ok(v?.l?.[i])),m:LEG.map((_,i)=>String(v?.m?.[i]??'').slice(0,40)),tot:ok(v?.tot),kr:kr(c),fl:fl(v)});
     if(Array.isArray(raw.p)){const seen=new Set();return raw.p.slice(0,40).map(v=>one(nameOf(v?.n),v,v?.kr)).filter(v=>okName(v.n)&&!seen.has(keyOf(v.n))&&seen.add(keyOf(v.n)))}
     return raw.v3||raw.courier?[one('',raw.v3,raw.courier?.best)]:[]},
   // everyone on the board: shared players, and those who have played on this device
   all(){const A=[],me=mem.me?keyOf(mem.me):'';for(const[id,L]of this.times)for(const v of L)A.push({...v,id,k:keyOf(v.n),n:v.n||this.names[id]||'Another player',me:id===this.id&&!!v.n&&keyOf(v.n)===me});
-    for(const k in mem.P){const q=mem.P[k],l=LEG.map((_,i)=>q.best?.[i]?.t||0),m=LEG.map((_,i)=>q.best?.[i]?.m||''),o=this.id&&A.find(v=>v.id===this.id&&v.k===k);if(o){o.l=o.l.map((t,i)=>{if(l[i]&&(!t||l[i]<t)){o.m[i]=m[i];return l[i]}return t});if(q.tot&&(!o.tot||q.tot<o.tot))o.tot=q.tot;o.kr=Math.max(o.kr,q.courier?.best||0)}else A.push({n:q.n,l,m,tot:q.tot||0,kr:q.courier?.best||0,id:'',k,me:k===me})}return A},
+    for(const k in mem.P){const q=mem.P[k],l=LEG.map((_,i)=>q.best?.[i]?.t||0),m=LEG.map((_,i)=>q.best?.[i]?.m||''),o=this.id&&A.find(v=>v.id===this.id&&v.k===k);if(o){o.l=o.l.map((t,i)=>{if(l[i]&&(!t||l[i]<t)){o.m[i]=m[i];return l[i]}return t});if(q.tot&&(!o.tot||q.tot<o.tot))o.tot=q.tot;o.kr=Math.max(o.kr,q.courier?.best||0);o.fl=flBest(o.fl,q.fly)}else A.push({n:q.n,l,m,tot:q.tot||0,kr:q.courier?.best||0,fl:flBest([],q.fly),id:'',k,me:k===me})}return A},
   // brings the player's own times from other devices here, and sends what is new
   pull(){if(!this.db||!this.id||!this.live||!mem.me)return;const L=this.times.get(this.id)||[],k=keyOf(mem.me),named=Array.isArray(this.raw[this.id]?.p),v=named?L.find(v=>keyOf(v.n)===k):L[0];
-    if(v){v.l.forEach((t,i)=>{if(t&&(!mem.best[i]?.t||t<mem.best[i].t))mem.best[i]={t,m:v.m[i]}});if(v.tot&&(!mem.tot||v.tot<mem.tot))mem.tot=v.tot;if(v.kr>(mem.courier?.best||0))mem.courier={n:0,d:0,...mem.courier,best:v.kr};keep()}
+    if(v){v.l.forEach((t,i)=>{if(t&&(!mem.best[i]?.t||t<mem.best[i].t))mem.best[i]={t,m:v.m[i]}});if(v.tot&&(!mem.tot||v.tot<mem.tot))mem.tot=v.tot;if(v.kr>(mem.courier?.best||0))mem.courier={n:0,d:0,...mem.courier,best:v.kr};if(v.fl.some(Boolean))mem.fly=flBest(v.fl,mem.fly);keep()}
     this.save();menu()},
   async who(ids){if(this.user&&ids.length){const p=await this.user.profiles([...new Set(ids)]).catch(()=>null);if(p)for(const k in p)this.names[k]=p[k].name||''}this.paint()},
   peer(p){const n=nameOf(p.presence?.nm);return okName(n)?n:this.name(p.by)},
@@ -49,7 +51,7 @@ const Net={db:null,user:null,room:null,id:null,times:new Map(),names:{},peers:[]
   top(i,n=5){return this.all().map(v=>({...v,t:i<0?v.tot:v.l[i]})).filter(v=>v.t).sort((a,b)=>a.t-b.t).slice(0,n)},
   shifts(){return this.all().filter(v=>v.kr).map(v=>({...v,t:v.kr})).sort((a,b)=>b.t-a.t).slice(0,5)},
   async save(){if(!this.db||!this.id||!this.live||this.write===false)return;const raw=this.raw[this.id]||{},had=Array.isArray(raw.p),L=had?this.list(raw):[],p=new Map(L.map(v=>[keyOf(v.n),v]));
-    for(const k in mem.P){const q=mem.P[k],o=p.get(k),l=LEG.map((_,i)=>{const a=q.best?.[i]?.t||0,b=o?.l[i]||0;return a&&b?Math.min(a,b):a||b}),m=LEG.map((_,i)=>q.best?.[i]&&(!o?.l[i]||q.best[i].t<=o.l[i])?q.best[i].m||'':o?.m[i]||''),tot=q.tot&&o?.tot?Math.min(q.tot,o.tot):q.tot||o?.tot||0,kr=Math.max(o?.kr||0,q.courier?.best||0);if(tot||kr||l.some(Boolean))p.set(k,{n:o?.n||q.n,l,m,tot,kr})}
+    for(const k in mem.P){const q=mem.P[k],o=p.get(k),l=LEG.map((_,i)=>{const a=q.best?.[i]?.t||0,b=o?.l[i]||0;return a&&b?Math.min(a,b):a||b}),m=LEG.map((_,i)=>q.best?.[i]&&(!o?.l[i]||q.best[i].t<=o.l[i])?q.best[i].m||'':o?.m[i]||''),tot=q.tot&&o?.tot?Math.min(q.tot,o.tot):q.tot||o?.tot||0,kr=Math.max(o?.kr||0,q.courier?.best||0),fl=flBest(o?.fl||[],q.fly);if(tot||kr||fl.some(Boolean)||l.some(Boolean))p.set(k,{n:o?.n||q.n,l,m,tot,kr,fl})}
     const out=[...p.values()].slice(0,40),s=JSON.stringify(out);if(!out.length||s===JSON.stringify(L)||s===this.sent)return;this.sent=s;
     try{await this.db.doc('times/'+this.id).set({...raw,p:out,at:Date.now()})}catch(e){console.warn('times not shared',e.code);this.sent='';this.write=false;this.paint()}},
   saveShift(){return this.save()},
@@ -61,7 +63,7 @@ const Net={db:null,user:null,room:null,id:null,times:new Map(),names:{},peers:[]
 const sum=a=>a.reduce((x,y)=>x+y,0);
 
 // ---------- menu
-let tab=-1;
+let tab=-1,Fl=null;
 function menu(){
   const T=$('legs');T.textContent='';
   LEG.forEach((g,i)=>{const b=el('button','row'),rec=Net.record(i),mine=mem.best[i];b.append(el('b','',i+1),el('span','',cap(g.a)+' to '+g.b),el('i','',g.km.toFixed(1)+' km'),el('em',mine&&rec&&mine.t<=rec.t+.05?'top':'',fmt(mine?.t)),(()=>{const e=el('em','rec',fmt(rec?.t));if(rec)e.append(el('small','',rec.n));return e})());b.disabled=!st.ready;b.title='Race this leg on its own';b.onclick=()=>{S.full=false;S.live=null;brief(i)};T.append(b)});
@@ -69,6 +71,7 @@ function menu(){
   const L=$('board');L.textContent='';const top=Net.top(-1);
   if(top.length){L.append(el('h3','','Fastest over all ten'));top.forEach((v,i)=>{const d=el('div','who');if(v.me)d.className='who me';d.append(el('b','',i+1),el('span','',v.n),el('em','',fmt(v.t)));L.append(d)})}
   const q=Net.shifts();if(q.length){L.append(el('h3','','Best courier shifts'));q.forEach((v,i)=>{const d=el('div','who');if(v.me)d.className='who me';d.append(el('b','',i+1),el('span','',v.n),el('em','',v.t+' kr'));L.append(d)})}
+  {const F=Fl?.recs()||[];if(F.length){L.append(el('h3','','Paraglider'));F.forEach(v=>{const d=el('div','who');if(v.me)d.className='who me';d.append(el('b','','·'),el('span','',v.t+': '+v.n),el('em','',v.v));L.append(d)})}}
   $('share').textContent=!Net.db?'Names and results are saved in this browser.':Net.write===false?'You can see the shared times. To post your own, ask the owner for edit access.':'Names and results are shared with everyone who can open this page.';
   const run=mem.run;$('bResume').style.display=run?'':'none';if(run)$('bResume').textContent='Continue race from leg '+(run.i+1);
 }
@@ -79,15 +82,15 @@ function useName(){if(!setName(who.value)){$('nameMsg').textContent=who.value.tr
 const named=()=>!asking&&!!mem.me||useName();
 $('nameForm').onsubmit=e=>{e.preventDefault();useName()};who.oninput=()=>{$('nameMsg').textContent='';$('nameForm').classList.remove('bad')};
 $('nameEdit').onclick=()=>{asking=true;who.value='';paintName();who.focus()};$('nameNo').onclick=()=>{asking=false;$('nameMsg').textContent='';$('nameForm').classList.remove('bad');paintName()};
-for(const n of['start','invite'])$(n).addEventListener('click',e=>{const b=e.target.closest('#go,#bRace,#bCour,#bResume,#bLive,#bJoin,.row');if(b&&!b.disabled&&!named()){e.stopImmediatePropagation();e.preventDefault()}},true);
+for(const n of['start','invite'])$(n).addEventListener('click',e=>{const b=e.target.closest('#go,#bRace,#bCour,#bFly,#bResume,#bLive,#bJoin,.row');if(b&&!b.disabled&&!named()){e.stopImmediatePropagation();e.preventDefault()}},true);
 paintName();
-function toMenu(){S.mode='menu';Co.stop();pl.only=false;S.live=null;st.playing=false;st.hold=false;pl.hurt=pl.wet=null;pl.down=0;pl.wait=pl.ride=null;pl.busy=0;panel(null);card(null);$('start').classList.remove('off');document.body.classList.remove('play','race');$('touch').classList.remove('on');menu()}
+function toMenu(){Co.stop();Fl.stop();S.mode='menu';pl.only=false;S.live=null;st.playing=false;st.hold=false;pl.hurt=pl.wet=null;pl.down=0;pl.wait=pl.ride=null;pl.busy=0;panel(null);card(null);$('start').classList.remove('off');document.body.classList.remove('play','race');$('touch').classList.remove('on');menu()}
 const enter=()=>{O.begin();pl.only=S.mode[0]==='c'&&S.mode!=='count'};
 $('bRace').onclick=()=>{$('bRace').blur();S.full=true;S.live=null;S.times=[];S.via=[];mem.run=null;keep();brief(0)};
 $('bResume').onclick=()=>{const r=mem.run;S.full=true;S.live=null;S.times=r.times.slice();S.via=r.via.slice();brief(r.i)};
 $('go').onclick=()=>{if(!st.ready)return;$('go').blur();S.mode='free';enter();document.body.classList.remove('race');st.hold=false;S.wp=[];S.wi=0;pl.place(O.MARK[0][1]-120,O.MARK[0][2]+120);say('Explore: E takes a bike, scooter or car, R rides from a stop',4200)};
 $('bMenu').onclick=e=>{e.currentTarget.blur();toMenu()};
-hooks.ready=()=>{for(const b of['bCour','bRace','bResume','bLive'])$(b).disabled=false;menu()};
+hooks.ready=()=>{for(const b of['bFly','bCour','bRace','bResume','bLive'])$(b).disabled=false;menu()};
 hooks.free=()=>{S.mode='free';S.wp=[];S.wi=0;st.hold=false;card(null);document.body.classList.remove('race')};
 $('bLive').onclick=()=>{const id=Math.random().toString(36).slice(2,10);Net.seen.add(id);Net.room.presence({nm:mem.me,go:{id,t:Date.now()}}).catch(()=>{});setTimeout(()=>Net.room?.presence({go:null}).catch(()=>{}),66000);joinLive(id,LOBBY)};
 function joinLive(id,left){S.full=true;S.times=[];S.via=[];S.live=id;$('invite').style.display='none';brief(0,left)}
@@ -152,7 +155,7 @@ function finish(){
 let near=[],pan=null,panT=0;
 function panel(kind){pan=kind;panT=0;$('ptp').style.display=kind?'block':'none'}
 function openStops(){
-  if(Co.active()){say('Couriers ride bikes and scooters on this shift');return}if(pl.ride||pl.busy>0||pl.down)return;if(pl.wait){pl.wait=null;panel(null);return}if(pan==='dep'){panel(null);return}
+  if(Fl.active())return;if(Co.active()){say('Couriers ride bikes and scooters on this shift');return}if(pl.ride||pl.busy>0||pl.down)return;if(pl.wait){pl.wait=null;panel(null);return}if(pan==='dep'){panel(null);return}
   near=bus.here(pl.x,pl.y);if(!near.length){say('No stop here. Look for the T, tram and bus signs');return}
   if(pl.car){const m=pl.toggle();if(m||pl.car){say(m||'Brake first');return}}
   panel('dep');drawPanel()}
@@ -177,12 +180,12 @@ hooks.key=e=>{const k=e.code;if(st.map)return false;if(cardKeys&&st.playing)retu
 $('pR').onclick=openStops;
 
 // ---------- the player's own waypoints: the only guidance there is
-const saveWp=()=>{if(hooks.racing()&&!Co.active()){mem.wp[S.leg]=S.wp.map(p=>p.map(Math.round));keep()}if(S.mode==='brief')S.paint?.();S.tool?.()};
+const saveWp=()=>{if(hooks.racing()&&!Co.active()&&!Fl.active()){mem.wp[S.leg]=S.wp.map(p=>p.map(Math.round));keep()}if(S.mode==='brief')S.paint?.();S.tool?.()};
 let held=-1;const nearWp=(x,y,r)=>{let b=-1,d=r;S.wp.forEach((p,i)=>{const q=Math.hypot(p[0]-x,p[1]-y);if(q<d){d=q;b=i}});return b};
 hooks.grab=(x,y,s)=>hooks.racing()&&(held=nearWp(x,y,16/s))>=0;
 hooks.drag=(x,y)=>{if(S.wp[held])S.wp[held]=[x,y]};
 hooks.drop=click=>{if(click&&S.wp[held]){S.wp.splice(held,1);if(held<S.wi)S.wi--}held=-1;saveWp()};
-hooks.point=(x,y,s)=>{if(S.mode==='done'||S.mode==='hurt'||S.wp.length>39)return;
+hooks.point=(x,y,s)=>{if(S.mode==='done'||S.mode==='hurt'||S.wp.length>39||S.mode==='fmenu')return;
   // a click on the line between two waypoints puts one in between
   let at=S.wp.length;for(let i=Math.max(1,S.wi);i<S.wp.length;i++){const[a,b]=S.wp[i-1],dx=S.wp[i][0]-a,dy=S.wp[i][1]-b,t=clamp(((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy||1),0,1);if(Math.hypot(x-a-dx*t,y-b-dy*t)<9/s){at=i;break}}S.wp.splice(at,0,[x,y]);saveWp()};
 const pos=(r,t)=>{const p=r.p,n=p.length/4,u=clamp(t/2,0,n-1.001),i=u|0,f=u-i,a=i*4,b=a+4;if(n<2)return null;const x=p[a]/10,y=p[a+1]/10,X=p[b]/10,Y=p[b+1]/10,jump=Math.hypot(X-x,Y-y)>140;if(X!==x||Y!==y)r.a=Math.atan2(Y-y,X-x);return{x:jump?X:x+(X-x)*f,y:jump?Y:y+(Y-y)*f,z:(p[a+2]+(p[b+2]-p[a+2])*f)/10,m:p[b+3],a:r.a||0}};
@@ -191,7 +194,7 @@ const pos=(r,t)=>{const p=r.p,n=p.length/4,u=clamp(t/2,0,n-1.001),i=u|0,f=u-i,a=
 S.t=0;
 hooks.tick=(dt,real)=>{
   S.t+=real;if(auto>0){auto-=real;const f=autoFn;f?.(auto)}
-  Co.tick(dt,real);
+  Co.tick(dt,real);Fl.tick(real);
   if(S.mode==='count'){S.cd-=real;const n=Math.ceil(S.cd-.2);$('count').textContent=n>0?n:'Go';$('count').style.opacity=1;if(S.cd<=.2){S.mode='run';st.hold=false;setTimeout(()=>$('count').style.opacity=0,500)}}
   if(S.mode==='run'){
     S.clock+=dt;const m=mode();S.used.add(m===5?3:m);
@@ -220,14 +223,14 @@ hooks.frame=({add,who,beams,li,see})=>{
   if(run||S.mode==='done'||S.mode==='brief'){
     const g=LEG[S.leg],q=g.riv[0][1],n=q.length,a=Math.atan2(q[n-3]-q[n-11],q[n-4]-q[n-12]);if(see(...g.e)){add(10,g.e[0],g.e[1],0,a,[.95,.62,.04],0);add(11,g.e[0],g.e[1],0,0,[1,1,1],0);if(st.L.night>.05)li.push(g.e[0]-cam.x,g.e[1]-cam.y,20,0,.9*st.L.night,.7*st.L.night,.2*st.L.night,0)}
     if(run)tag('fin','Finish: '+g.b,g.e[0],g.e[1],6,'fin','')}
-  Co.frame(add,see);
-  if(run||S.mode==='courier')for(let i=S.wi;i<S.wp.length;i++){const[x,y]=S.wp[i];if(see(x,y))add(12,x,y,Math.sin(S.t*3)*.15,S.t,[.95,.10,.50],0,0,0,0,0);if(i===S.wi)tag('wp',(i+1)+' · '+km(Math.hypot(x-pl.x,y-pl.y)),x,y,5,'way','',true)}
+  Co.frame(add,see);Fl.frame(add,see);
+  if(run||S.mode==='courier'||S.mode==='fly')for(let i=S.wi;i<S.wp.length;i++){const[x,y]=S.wp[i];if(see(x,y))add(12,x,y,Math.sin(S.t*3)*.15,S.t,[.95,.10,.50],0,0,0,0,0);if(i===S.wi)tag('wp',(i+1)+' · '+km(Math.hypot(x-pl.x,y-pl.y)),x,y,5,'way','',true)}
   if(S.mode==='run')for(const r of S.riv){if(S.clock>=r.t)continue;const p=pos(r,S.clock/(r.k||1));if(!p)continue;r.x=p.x;r.y=p.y;const c=col(r.c);
     if(p.m!==4&&p.m!==5&&!pl.tun&&see(p.x,p.y)){if(p.m===3){add(0,p.x,p.y,p.z,p.a,c,0,0,0,1);beams(p.x,p.y,p.a,0,0)}else who(p.m,p.x,p.y,p.z,p.a,c,S.clock*(p.m?9:12),c,0,1)}
     tag('r'+r.n,r.n,p.x,p.y,3,'who',r.c)}
   for(const p of Net.peers){const v=p.presence||{};if(![v.x,v.y,v.a].every(Number.isFinite))continue;let s=smooth.get(p.peer);if(!s||Math.hypot(s.x-v.x,s.y-v.y)>60){s={x:v.x,y:v.y,a:v.a,z:0};smooth.set(p.peer,s)}s.x+=(v.x-s.x)*.18;s.y+=(v.y-s.y)*.18;s.z+=((+v.z||0)-s.z)*.18;s.a+=wrap(v.a-s.a)*.2;s.ph=(s.ph||0)+.2;
     const hue=['#ff9de0','#8cf2d0','#ffb347','#9db8ff','#e6ff7a'][[...p.peer].reduce((a,c)=>a+c.charCodeAt(0),0)%5],c=col(hue);if(v.m!==4&&v.m!==5&&see(s.x,s.y)){if(v.m===3)add(clamp(v.ty|0,0,7),s.x,s.y,s.z,s.a,c,0,0,0,1);else who(clamp(v.m|0,0,2),s.x,s.y,s.z,s.a,c,s.ph,c,0,1)}tag('p'+p.peer,Net.peer(p),s.x,s.y,3,'who live',hue)}
-  if(st.playing&&H<430&&!(pl.ride&&pl.under)){
+  if(st.playing&&H<430&&!Fl.active()&&!(pl.ride&&pl.under)){
     for(const c of city.svc){const m=c.mods[0];if(!m.tun)tag('v'+c.l.i+':'+c.k,c.l.r,m.x,m.y,4,'veh',c.l.M.c)}
     if((signT-=.016)<0){signT=.6;signs=bus.signs(cam.x,cam.y,Math.min(cam.r+20,260)).slice(0,14);docks=bus.bikes.filter(b=>Math.hypot(b[0]-cam.x,b[1]-cam.y)<Math.min(cam.r+20,240)).slice(0,6)}
     signs.forEach((s,i)=>{const nr=Math.hypot(s.x-pl.x,s.y-pl.y)<45;tag('s'+s.m+s.n+Math.round(s.x),(s.m==='T'?'T':[...s.r].join(' '))+(nr||s.m==='T'?'  '+s.n:''),s.x,s.y,3,'stop'+(s.m==='T'?' met':''),MODE[s.m].c)});
@@ -240,7 +243,7 @@ function chase(){const v=S.riv.find(r=>r.rec)||S.riv.find(r=>r.n==='Your best'),
 // ---------- text on screen
 hooks.hud=()=>{
   const run=S.mode==='run'||S.mode==='count';$('rh').style.display=run?'':'none';$('rank').style.display=run?'':'none';
-  Co.hud();
+  Co.hud();Fl.hud();
   if(run){const g=LEG[S.leg],b=mem.best[S.leg]?.t;$('rhLeg').textContent=(S.full?'Leg '+(S.leg+1)+' of 10':'Leg '+(S.leg+1))+' to '+g.b;$('rhT').textContent=fmt(S.clock+S.pen)==='–'?'0:00.0':fmt(S.clock+S.pen);$('rhS').textContent=[S.full?'total '+fmt(sum(S.times)+S.lost+S.clock+S.pen):'',b?'best '+fmt(b):'',S.pen?'fines +'+S.pen+' s':'',S.tries?'try '+(S.tries+1):'',chase()].filter(Boolean).join(' · ');
     const L=[{n:mem.me||'You',c:'#fff',d:away(),me:1},...S.riv.map(r=>S.clock>=r.t?{n:r.n,c:r.c,d:-1e6+r.t,t:r.t}:{n:r.n,c:r.c,d:r.x===undefined?1e9:Math.hypot(g.e[0]-r.x,g.e[1]-r.y)})];
     if(S.live)for(const p of Net.peers)if(p.presence?.r===S.live)L.push({n:Net.peer(p),c:'#fff',live:1,d:(+p.presence.n||0)>S.times.length?-2e6:p.presence.l===S.leg+1&&Number.isFinite(p.presence.x)?Math.hypot(g.e[0]-p.presence.x,g.e[1]-p.presence.y):1e8,tx:'total '+fmt(+p.presence.tot||0,0)});
@@ -249,29 +252,31 @@ hooks.hud=()=>{
   let h='';if(st.playing&&!st.hold&&!pl.wait&&!pl.ride&&!pan){const s=bus.here(pl.x,pl.y),slow=Math.hypot(pl.vx,pl.vy)<9;if(s.length&&slow&&!pl.only)h='R  '+[...new Set(s.map(q=>q[0].M.n))].join(' and ')+' at '+s[0][0].st[s[0][1]].n;else if(!pl.car){let b=4.2,n='';for(const c of city.idle){if(pl.only&&c.ty<8)continue;const d=Math.hypot(c.x-pl.x,c.y-pl.y)-(c.ty<8?1:0);if(d<b){b=d;n=c.ty===8?'Take a bike':c.ty===9?'Take the e-scooter':'Take the car'}}if(!pl.only)world.parked(pl.x,pl.y,5,(t,i,c)=>{const d=Math.hypot(c.x-pl.x,c.y-pl.y)-1;if(d<b){b=d;n='Take the car'}});if(n)h='E  '+n}else if(pl.free)h='Car-free area: slow going by car';$('pR').style.display=s.length&&!pl.only?'':'none'}else $('pR').style.display='none';
   if(h!==hooks._h){hooks._h=h;const H=$('hint');H.textContent='';if(/^[ER]  /.test(h))H.append(el('kbd','',h[0]),document.createTextNode(h.slice(3)));else H.textContent=h;H.style.opacity=h?1:0}};
 hooks.mini=(c,X,Y)=>{
-  const on=S.mode==='run'||S.mode==='count'||S.mode==='courier';if(on&&S.wp[S.wi]){c.strokeStyle='#ff2f92';c.lineWidth=4;c.setLineDash([10,8]);c.beginPath();c.moveTo(X(pl.x),Y(pl.y));for(let i=S.wi;i<S.wp.length;i++)c.lineTo(X(S.wp[i][0]),Y(S.wp[i][1]));c.stroke();c.setLineDash([])}
-  const dot=(L,f,r)=>{c.fillStyle=f;for(const b of L)if(Math.abs(b[0]-cam.x)<280&&Math.abs(b[1]-cam.y)<280){c.beginPath();c.arc(X(b[0]),Y(b[1]),r,0,7);c.fill()}};dot(bus.kicks,'#12a35a',3.5);dot(bus.bikes,'#1c62b5',6);
-  for(const s of bus.signs(cam.x,cam.y,280)){c.fillStyle=MODE[s.m].c;c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(X(s.x),Y(s.y),s.m==='T'?8:5,0,7);c.fill();c.stroke()}
+  const on=S.mode==='run'||S.mode==='count'||S.mode==='courier'||S.mode==='fly';if(Fl.active())Fl.mini(c,X,Y);if(on&&S.wp[S.wi]){c.strokeStyle='#ff2f92';c.lineWidth=4;c.setLineDash([10,8]);c.beginPath();c.moveTo(X(pl.x),Y(pl.y));for(let i=S.wi;i<S.wp.length;i++)c.lineTo(X(S.wp[i][0]),Y(S.wp[i][1]));c.stroke();c.setLineDash([])}
+  const dot=(L,f,r)=>{c.fillStyle=f;for(const b of L)if(Math.abs(b[0]-cam.x)<280&&Math.abs(b[1]-cam.y)<280){c.beginPath();c.arc(X(b[0]),Y(b[1]),r,0,7);c.fill()}};if(!Fl.active()){dot(bus.kicks,'#12a35a',3.5);dot(bus.bikes,'#1c62b5',6)}
+  for(const s of Fl.active()?[]:bus.signs(cam.x,cam.y,280)){c.fillStyle=MODE[s.m].c;c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(X(s.x),Y(s.y),s.m==='T'?8:5,0,7);c.fill();c.stroke()}
   if(on)for(let i=S.wi;i<S.wp.length;i++)pin(c,X(S.wp[i][0]),Y(S.wp[i][1]),i+1,11);if(Co.active())Co.mini(c,X,Y)};
 function pin(c,x,y,n,r,old){c.save();c.fillStyle=old?'#8b8f98':'#ff2f92';c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(x,y,r,0,7);c.fill();c.stroke();c.fillStyle='#fff';c.font='900 '+Math.round(r*1.25)+'px Overpass,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(n,x,y+1);c.restore()}
 hooks.mapOpen=(h,M)=>{
   const R=hooks.racing(),U=$('bUndo'),C=$('bClear');S.tool=()=>{U.style.display=C.style.display=hooks.racing()&&S.wp.length?'':'none'};S.tool();$('bClose').textContent=S.replan?'Start leg':R?'Done':'Close';
+  if(Fl.active()){h.textContent=(S.mode==='fly'?'You are still flying. ':'')+'Orange: rising air. Click to set waypoints for yourself.';Fl.view(M);return}
   h.textContent=Co.active()?'The clock is running. Round pins: pick up. Square pins: deliver. Click to set your own waypoints.':R?(S.mode==='run'?'The clock is running. ':'')+'Click to set waypoints in order. Drag one to move it, click it to remove it.':'Click anywhere to go there. Drag and scroll to look around.';
   if(S.mode==='brief'){const g=LEG[S.leg];M.x=(g.s[0]+g.e[0])/2;M.y=(g.s[1]+g.e[1])/2;M.s=clamp(Math.min((innerWidth-140)/(Math.abs(g.s[0]-g.e[0])+200),(innerHeight-240)/(Math.abs(g.s[1]-g.e[1])+200)),.1,.9)}else if(R)M.s=Math.max(M.s,.4)};
 $('bUndo').onclick=()=>{S.wp.pop();S.wi=Math.min(S.wi,S.wp.length);saveWp()};$('bClear').onclick=()=>{S.wp=[];S.wi=0;saveWp()};
 hooks.mapClose=()=>{if(S.replan){S.replan=false;if(S.mode==='brief')count()}};
 hooks.map=(c,X,Y,s,used)=>{
-  c.lineJoin='round';const own=Co.active();if(!own)for(const l of bus.L){if(l.m==='b'&&s<.2)continue;c.strokeStyle=l.M.c;c.globalAlpha=l.m==='b'?.35:.8;c.lineWidth=l.m==='T'?3.5:l.m==='t'?2.4:1.6;c.beginPath();for(let i=0;i<l.x.length;i+=s<.2?3:1)i?c.lineTo(X(l.x[i]),Y(l.y[i])):c.moveTo(X(l.x[i]),Y(l.y[i]));c.stroke()}c.globalAlpha=1;
+  c.lineJoin='round';const own=Co.active()||Fl.active();if(!own)for(const l of bus.L){if(l.m==='b'&&s<.2)continue;c.strokeStyle=l.M.c;c.globalAlpha=l.m==='b'?.35:.8;c.lineWidth=l.m==='T'?3.5:l.m==='t'?2.4:1.6;c.beginPath();for(let i=0;i<l.x.length;i+=s<.2?3:1)i?c.lineTo(X(l.x[i]),Y(l.y[i])):c.moveTo(X(l.x[i]),Y(l.y[i]));c.stroke()}c.globalAlpha=1;
   const lab=(t,x,y,bg,fg)=>{const w=c.measureText(t).width+16,b=[x-8,y-13,w+18,26];if(x<-w||y<-20||x>innerWidth+20||y>innerHeight+20||used.some(u=>u[0]<b[0]+b[2]&&b[0]<u[0]+u[2]&&u[1]<b[1]+b[3]&&b[1]<u[1]+u[3]))return;used.push(b);c.fillStyle=bg;c.beginPath();c.roundRect(x+9,y-12,w,24,5);c.fill();c.fillStyle=fg;c.fillText(t,x+17,y+1.5)};
   const dots=(L,f,r)=>{c.fillStyle=f;c.strokeStyle='#fff';c.lineWidth=1.2;for(const b of L){const x=X(b[0]),y=Y(b[1]);if(x<0||y<0||x>innerWidth||y>innerHeight)continue;c.beginPath();c.arc(x,y,r,0,7);c.fill();if(r>3)c.stroke()}};
-  if(s>.3)dots(bus.kicks,'#12a35a',Math.min(5,1.5+s*3));if(s>.14)dots(bus.bikes,'#1c62b5',Math.min(7,3+s*5));
+  if(!Fl.active()&&s>.3)dots(bus.kicks,'#12a35a',Math.min(5,1.5+s*3));if(!Fl.active()&&s>.14)dots(bus.bikes,'#1c62b5',Math.min(7,3+s*5));
   if(s>.11&&!own){const seen=new Set();for(const l of bus.L)if(l.m==='T'||s>.32&&l.m==='t'||s>.6)for(const q of l.st){const k=l.m+q.n;if(seen.has(k))continue;seen.add(k);const x=X(q.x),y=Y(q.y);c.fillStyle='#fff';c.strokeStyle=l.M.c;c.lineWidth=2.5;c.beginPath();c.arc(x,y,l.m==='T'?5:3.5,0,7);c.fill();c.stroke();if(s>.16)lab(q.n,x,y,l.M.c,'#fff')}}
   if(hooks.racing()){const g=LEG[S.leg];
     if(S.wp.length){c.strokeStyle='#ff2f92';c.lineWidth=3.5;c.setLineDash([12,8]);c.beginPath();S.wp.forEach((p,i)=>i?c.lineTo(X(p[0]),Y(p[1])):c.moveTo(X(p[0]),Y(p[1])));c.stroke();c.setLineDash([])}
-    if(!Co.active())for(const[p,t,k]of[[g.s,'Start: '+g.a,'#fff'],[g.e,'Finish: '+g.b,'#ffd23c']]){const x=X(p[0]),y=Y(p[1]);c.fillStyle=k;c.strokeStyle='#16181c';c.lineWidth=2;c.beginPath();c.arc(x,y,9,0,7);c.fill();c.stroke();const w=c.measureText(t).width+16;c.fillStyle=k;c.beginPath();c.roundRect(x+13,y-12,w,24,5);c.fill();c.fillStyle='#16181c';c.fillText(t,x+21,y+1.5)}
+    if(Fl.active())Fl.map(c,X,Y,s);if(!own)for(const[p,t,k]of[[g.s,'Start: '+g.a,'#fff'],[g.e,'Finish: '+g.b,'#ffd23c']]){const x=X(p[0]),y=Y(p[1]);c.fillStyle=k;c.strokeStyle='#16181c';c.lineWidth=2;c.beginPath();c.arc(x,y,9,0,7);c.fill();c.stroke();const w=c.measureText(t).width+16;c.fillStyle=k;c.beginPath();c.roundRect(x+13,y-12,w,24,5);c.fill();c.fillStyle='#16181c';c.fillText(t,x+21,y+1.5)}
     S.wp.forEach((p,i)=>pin(c,X(p[0]),Y(p[1]),i+1,12,i<S.wi));if(Co.active())Co.map(c,X,Y)}
   // what the coloured dots mean
-  const K=[['#1c62b5','City bikes',s>.14],['#12a35a','E-scooters',s>.3],...Object.values(MODE).map(m=>[m.c,m.n,!own])].filter(k=>k[2]);let y=innerHeight-22-K.length*21;c.fillStyle='rgba(14,18,24,.82)';c.beginPath();c.roundRect(14,y-4,132,K.length*21+14,7);c.fill();y+=14;for(const[f,t]of K){c.fillStyle=f;c.beginPath();c.arc(29,y,5.5,0,7);c.fill();c.fillStyle='#fff';c.fillText(t,43,y+1.5);y+=21}};
+  const K=[['#ff8c14','Rising air',Fl.active()],['#1c62b5','City bikes',s>.14&&!Fl.active()],['#12a35a','E-scooters',s>.3&&!Fl.active()],...Object.values(MODE).map(m=>[m.c,m.n,!own])].filter(k=>k[2]);let y=innerHeight-22-K.length*21;c.fillStyle='rgba(14,18,24,.82)';c.beginPath();c.roundRect(14,y-4,132,K.length*21+14,7);c.fill();y+=14;for(const[f,t]of K){c.fillStyle=f;c.beginPath();c.arc(29,y,5.5,0,7);c.fill();c.fillStyle='#fff';c.fillText(t,43,y+1.5);y+=21}};
 const Co=Courier({O,S,el,card,fmt,km,cap,Net,mem,keep,tag,panel,enter,toMenu,pin});
-menu();Net.init();Net.online();self.OSLO_RACE={Co,S,Net,mem,setName,brief,count,finish,restart,toMenu,openStops,pos,LEG};
+Fl=Flight({O,S,el,card,fmt,km,Net,mem,keep,keyOf,tag,panel,enter,toMenu,pin,pos});hooks.air=Fl.air;hooks.flying=Fl.flying;
+menu();Net.init();Net.online();self.OSLO_RACE={Fl,Co,S,Net,mem,setName,brief,count,finish,restart,toMenu,openStops,pos,LEG};
 }

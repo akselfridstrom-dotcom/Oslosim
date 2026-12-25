@@ -93,6 +93,12 @@ body.carded :is(#jobs,#jstrip){display:none!important}
 @media(pointer:coarse){#bJobs kbd,.jhead kbd{display:none}#jstrip{left:max(18px,env(safe-area-inset-left));right:auto;width:min(calc(100vw - 146px),300px);bottom:auto;top:calc(max(18px,env(safe-area-inset-top)) + 206px);font-size:14px}}
 @media(pointer:coarse) and (orientation:portrait){#toast{top:auto;bottom:calc(340px + env(safe-area-inset-bottom))}}
 @media(pointer:coarse) and (max-height:500px){#jobs{left:calc(50% - 170px);right:auto;width:340px;top:14px;bottom:44px;max-height:none}#jstrip{left:auto;right:calc(max(18px,env(safe-area-inset-right)) + 112px);top:16px;width:164px}}
+/* paraglider */
+.tag.lift{display:block;background:rgba(255,140,20,.92);color:#16181c;font-weight:900;font-size:15px;border-radius:999px;padding:5px 11px 2px}
+#air{display:none;gap:14px;justify-content:center;font-weight:900;font-size:19px;line-height:1.25;font-variant-numeric:tabular-nums;margin-top:3px}#air b{white-space:nowrap}
+.fh{font-size:16px;margin:14px 0 4px;font-weight:900}.fl{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:9px;padding:9px 14px 7px;margin-top:7px;font-weight:700;line-height:1.25}.fl:hover{background:rgba(255,210,60,.2);border-color:var(--hot)}.fl small{display:block;font-weight:500;font-size:14px;color:#dbe1e8}.fl em{font-style:normal;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+body.air :is(#pE,#pR,#bView){display:none!important}#card .one{columns:1}
+@media(max-width:700px){body.air #rh{left:14px;transform:none;width:min(246px,calc(100vw - 140px))}}
 /* the player's name */
 #nameForm{max-width:520px;margin:4px 0 16px}#nameForm label{display:block;font-weight:900;font-size:18px;margin-bottom:6px}#nameForm>div{display:flex;gap:8px;flex-wrap:wrap}#who{flex:1 1 200px;min-width:0;min-height:52px;font:inherit;font-size:18px;font-weight:700;color:#16181c;background:#fff;border:3px solid #fff;border-radius:9px;padding:6px 14px 3px}#who::placeholder{color:#5b6470;font-weight:500}#who:focus{outline:3px solid var(--hot);outline-offset:1px}#nameForm.bad #who{border-color:#ff5a4a}#nameMsg{color:#ffb0a6;font-weight:700;margin:6px 0 0}#nameMsg:empty{display:none}#start #nameForm p.note{margin:6px 0 0}
 #nameIs{font-size:18px;margin:4px 0 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}#nameIs b{font-weight:900;color:var(--hot);overflow-wrap:anywhere}#nameEdit{border:1px solid rgba(255,255,255,.45);border-radius:7px;padding:5px 12px 3px;min-height:40px;font-size:15px;font-weight:700;background:var(--panel)}
@@ -142,7 +148,7 @@ body.carded :is(#jobs,#jstrip){display:none!important}
 <div class="hud" id="mini"><canvas width="380" height="380"></canvas><button id="bMini" aria-label="Open the city map"></button></div>
 <div class="hud" id="speed"><b>0</b><span>km/h</span><div id="puff"><i></i></div></div>
 <div id="tags"></div>
-<div class="hud" id="rh" style="display:none"><div id="rhLeg"></div><div id="rhT">0:00.0</div><div id="rhS"></div></div>
+<div class="hud" id="rh" style="display:none"><div id="rhLeg"></div><div id="rhT">0:00.0</div><div id="air"><b id="aAlt"></b><b id="aVar"></b></div><div id="rhS"></div></div>
 <div class="hud" id="rank" style="display:none"></div>
 <div class="hud" id="hint"></div>
 <div class="hud" id="count"></div>
@@ -167,6 +173,7 @@ body.carded :is(#jobs,#jstrip){display:none!important}
   <div class="games">
     <button class="game" id="bRace" disabled><b>Race</b><span>Ten legs between landmarks, against the clock</span></button>
     <button class="game" id="bCour" disabled><b>Bike courier</b><span>A ten minute shift with orders to real addresses</span></button>
+    <button class="game" id="bFly" disabled><b>Paraglider</b><span>Take off from Holmenkollen, find rising air and land on a mark</span></button>
   </div>
   <div class="cta"><button class="sec" id="bResume" disabled style="display:none"></button><button class="sec" id="bLive" disabled style="display:none">Start a live race</button></div>
   <p class="note" id="online"></p>
@@ -185,6 +192,7 @@ body.carded :is(#jobs,#jstrip){display:none!important}
 <script src="sim.js"></script>
 <script src="transit.js"></script>
 <script src="courier.js"></script>
+<script src="flight.js"></script>
 <script src="online.js"></script>
 <script src="race.js"></script>
 <script src="main.js"></script>

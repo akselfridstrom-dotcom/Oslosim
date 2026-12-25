@@ -27,6 +27,16 @@ test('cheating is refused', async () => {
   assert.deepEqual(await save(a, { n: 'Ærlig', kr: 640 }), []); const m = await a.wait(m => m.board); assert.deepEqual(m.board[a.id].map(v => v.n), ['Ærlig']);
   await assert.rejects(new Promise((ok, no) => { const w = new WebSocket('ws://' + HOST + '/live', { headers: { Origin: 'https://evil.example' } }); w.onopen = ok; w.onerror = () => no(Error('refused')); })); a.close();
 });
+test('flights', async () => {
+  const F = [[[-4766, 6117], [134, -282]], [[-4766, 6117], [-2496, 1532]], [[3040, 5290], [-1148, 640]]];
+  const fly = (k, off = 0, v = 22) => { const [s, e] = F[k], L = Math.hypot(e[0] - s[0], e[1] - s[1]), u = [(e[0] - s[0]) / L, (e[1] - s[1]) / L], D = L - off, p = []; for (let c = 0; c * v < D; c += 2) p.push(Math.round((s[0] + u[0] * c * v) * 10), Math.round((s[1] + u[1] * c * v) * 10), 4000, 0); p.push(Math.round((s[0] + u[0] * D) * 10), Math.round((s[1] + u[1] * D) * 10), 300, 0); return { i: 20 + k, t: Math.round((D / v + Math.max(0, off - 5)) * 10) / 10, p, D }; };
+  const a = await join(), b = await join(), put = legs => save(a, { n: 'Pilot', legs });
+  for (const k of [0, 1, 2]) for (const o of [0, 40]) assert.deepEqual(await put([fly(k, o)]), []);
+  assert.deepEqual(await put([{ i: 23, t: 211 }]), []); const far = fly(1); assert.deepEqual(await put([{ i: 24, t: Math.round(far.D), p: far.p }]), []);
+  for (const bad of [{ i: 23, t: 301 }, { ...fly(0), t: 60 }, fly(0, 200), fly(0, 0, 45), { i: 24, t: 9000, p: far.p }, { i: 24, t: 20000 }, { i: 25, t: 5 }, { ...fly(1), i: 20 }, { i: 15, t: 100, p: far.p }]) assert.equal((await put([bad])).length, 1);
+  const c = await join(), r = c.first[a.id][0]; assert.deepEqual(r.fl, [fly(0).t, fly(1).t, fly(2).t, 211, Math.round(far.D)]); assert.deepEqual(r.l, Array(10).fill(0));
+  b.send(JSON.stringify({ ghost: { id: a.id, i: 21, q: 3 } })); const g = await b.wait(m => m.ghost === 3); assert.equal(g.t, fly(1).t); assert.ok(g.p.length > 100); for (const w of [a, b, c]) w.close();
+});
 test('all ten and the total', async () => {
   const a = await join(), L = LEGS.map((_, i) => route(i)), s = L.reduce((x, g) => x + g.t, 0); for (const g of L) assert.deepEqual(await save(a, { n: 'Ola', legs: [g] }), []);
   assert.deepEqual(await save(a, { n: 'Ola', tot: s - 30 }), ['total']); assert.deepEqual(await save(a, { n: 'Ola', tot: s + 20 }), []); a.close();

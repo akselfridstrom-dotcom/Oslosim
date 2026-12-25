@@ -390,8 +390,12 @@ function build(ti,tj,text){
   const gf=N.out();const bb=[0,0,1000,1000];for(const f of[gf,bf])for(let i=0;i<f.length;i+=9){if(f[i]<bb[0])bb[0]=f[i];if(f[i]>bb[2])bb[2]=f[i];if(f[i+1]<bb[1])bb[1]=f[i+1];if(f[i+1]>bb[3])bb[3]=f[i+1]}
   const wp=walkPaths.filter(p=>p.length>3).map(p=>new Float32Array(p));
   const rb=new Uint8Array(N2*N2+7>>3);for(let i=0;i<rf.length;i++)if(rf[i])rb[i>>3]|=1<<(i&7);
-  const o={rf:rb,ti,tj,gv:gf,gi,go,bv:bf,bi,bo,tf,to,cf,co,lf,lo,seg:new Float32Array(seg),sc:cnt,sl:li,ras,hz,bb,wp,decks};
-  postMessage(o,[o.gv.buffer,gi.buffer,o.bv.buffer,o.bi.buffer,tf.buffer,cf.buffer,lf.buffer,o.seg.buffer,cnt.buffer,li.buffer,ras.buffer,rb.buffer]);
+  // how high the roofs are, in tenths of a metre above -20, for whoever comes from the air
+  const top=new Uint16Array(N2*N2);for(let i=0;i<bi.length;i+=3){const a=bi[i]*9,b=bi[i+1]*9,c=bi[i+2]*9,x0=bf[a],y0=bf[a+1],x1=bf[b],y1=bf[b+1],x2=bf[c],y2=bf[c+1],D=(x1-x0)*(y2-y0)-(x2-x0)*(y1-y0);if(Math.abs(D)<.02)continue;
+    const p=Math.max(0,Math.ceil((Math.min(x0,x1,x2)-1)/2)),q=Math.min(N2-1,Math.floor((Math.max(x0,x1,x2)-1)/2)),u=Math.max(0,Math.ceil((Math.min(y0,y1,y2)-1)/2)),v=Math.min(N2-1,Math.floor((Math.max(y0,y1,y2)-1)/2));
+    for(let j=u;j<=v;j++)for(let k=p;k<=q;k++){const X=k*2+1-x0,Y=j*2+1-y0,s=(X*(y2-y0)-(x2-x0)*Y)/D,t=((x1-x0)*Y-X*(y1-y0))/D;if(s<-.01||t<-.01||s+t>1.01)continue;const z=Math.round((bf[a+2]+(bf[b+2]-bf[a+2])*s+(bf[c+2]-bf[a+2])*t+20)*10);if(z>top[j*N2+k])top[j*N2+k]=z}}
+  const o={top,rf:rb,ti,tj,gv:gf,gi,go,bv:bf,bi,bo,tf,to,cf,co,lf,lo,seg:new Float32Array(seg),sc:cnt,sl:li,ras,hz,bb,wp,decks};
+  postMessage(o,[o.gv.buffer,gi.buffer,o.bv.buffer,o.bi.buffer,tf.buffer,cf.buffer,lf.buffer,o.seg.buffer,cnt.buffer,li.buffer,ras.buffer,rb.buffer,top.buffer]);
 }
 async function decode(d){try{
   const px=async b=>{const m=await createImageBitmap(b,{colorSpaceConversion:'none',premultiplyAlpha:'none'}),c=new OffscreenCanvas(m.width,m.height),x=c.getContext('2d',{willReadFrequently:true});x.drawImage(m,0,0);return[x.getImageData(0,0,m.width,m.height).data,m.width,m.height]};

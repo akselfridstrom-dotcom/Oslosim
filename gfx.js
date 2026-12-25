@@ -237,6 +237,8 @@ void main(){float r=length(q),t=w.x,s=w.y,g=0.,n=vn(q*1.6+w.z*40.)*.6+vn(q*4.1-w
   float al=clamp(g*min(1.,s)+f*smoothstep(.2,.8,s)*1.05+p,0.,.9)*smoothstep(w.w,w.w*.75,r);if(al<.01)discard;o=vec4(vec3(.75,.85,.86)*(uSky*1.4+uSunC*.7),al);}`,'wave');
 const dVS=`layout(location=0)in vec3 aP;uniform mat4 uVP;uniform vec2 uOff;uniform float uDrop;void main(){gl_Position=uVP*vec4(aP.xy+uOff,aP.z-uDrop,1.);}`;
 const depth=prog(dVS,`void main(){}`,'depth');
+// from high up the depth of the ground comes from a plain grid that never rises above it
+const gridP=prog(`layout(location=0)in vec2 aP;uniform mat4 uVP;uniform vec2 uOff;uniform highp sampler2D uHt;uniform vec4 uHo;float hq(ivec2 i){return texelFetch(uHt,i&2047,0).r;}void main(){vec2 p=aP+uOff;ivec2 i=ivec2(floor(p*uHo.z+uHo.xy));float z=1e9;for(int a=-1;a<2;a++)for(int b=-1;b<2;b++)z=min(z,hq(i+ivec2(a*8,b*8)));gl_Position=uVP*vec4(p,z-.5,1.);}`,`void main(){}`,'grid');
 const maskP=prog(dVS,`out vec4 o;void main(){o=vec4(1.);}`,'mask');
 const dTree=prog(TREEV,`in vec3 vU;flat in vec2 vS;uniform sampler2D uLf;uniform float uSnowT;void main(){if(vU.x>-.5){vec4 q=texture(uLf,vU.xy);if((uSnowT>.5&&vS.x!=1.?q.g*2.:q.a)<.42)discard;}}`,'dtree');
 const dObj=prog(`layout(location=0)in vec3 aP;layout(location=4)in vec4 iA;layout(location=6)in vec4 iC;uniform mat4 uVP;uniform vec2 uOff;uniform float uLift;uniform highp sampler2D uHt;uniform vec4 uHo;float hq(ivec2 i){return texelFetch(uHt,i&2047,0).r;}float hgt(vec2 p){p=p*uHo.z+uHo.xy;vec2 f=floor(p);ivec2 i=ivec2(f);f=p-f;return mix(mix(hq(i),hq(i+ivec2(1,0)),f.x),mix(hq(i+ivec2(0,1)),hq(i+ivec2(1,1)),f.x),f.y);}void main(){if(iC.z>.5){gl_Position=vec4(2,2,2,1);return;}float c=cos(iA.w),d=sin(iA.w);float r=cos(iC.x),s=sin(iC.x);vec3 p=aP-vec3(0,0,iC.w);p=vec3(p.x,p.y*r-p.z*s,p.y*s+p.z*r+iC.w);gl_Position=uVP*vec4(iA.xy+uOff+mat2(c,d,-d,c)*p.xy,iA.z+p.z+(uLift>.5?hgt(iA.xy+uOff):0.),1.);}`,`void main(){}`,'dobj');
@@ -284,6 +286,11 @@ function textures(img){
 // ---------- meshes
 const buf=(d,t=gl.ARRAY_BUFFER,u=gl.STATIC_DRAW)=>{const b=gl.createBuffer();gl.bindBuffer(t,b);gl.bufferData(t,d,u);return b};
 function vao(v,i){const a=gl.createVertexArray();gl.bindVertexArray(a);const vb=buf(v),ib=buf(i,gl.ELEMENT_ARRAY_BUFFER);[[0,3,gl.FLOAT,false,0],[1,4,gl.FLOAT,false,12],[2,4,gl.BYTE,true,28],[3,4,gl.UNSIGNED_BYTE,true,32]].forEach(([l,n,t,z,o])=>{gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,n,t,z,36,o)});gl.bindVertexArray(null);return{a,vb,ib,n:i.length}}
+// big buffers are filled a little at a time, so that a new part of the city does not hold up the picture
+const jobs=[];
+function slow(T,d,target=gl.ARRAY_BUFFER){const b=gl.createBuffer();gl.bindVertexArray(null);gl.bindBuffer(target,b);gl.bufferData(target,d.byteLength,gl.STATIC_DRAW);if(d.byteLength){T.wait++;jobs.push({T,b,target,d:new Uint8Array(d.buffer,d.byteOffset,d.byteLength),o:0})}return b}
+function pump(bytes){gl.bindVertexArray(null);while(jobs.length&&bytes>0){const j=jobs[0],n=Math.min(bytes,524288,j.d.length-j.o);if(!j.T.dead){gl.bindBuffer(j.target,j.b);gl.bufferSubData(j.target,j.o,j.d,j.o,n)}j.o+=n;bytes-=n;if(j.o>=j.d.length||j.T.dead){jobs.shift();j.T.wait--}}return jobs.length}
+function vaoL(T,v,i){const a=gl.createVertexArray(),vb=slow(T,v),ib=slow(T,i,gl.ELEMENT_ARRAY_BUFFER);gl.bindVertexArray(a);gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);[[0,3,gl.FLOAT,false,0],[1,4,gl.FLOAT,false,12],[2,4,gl.BYTE,true,28],[3,4,gl.UNSIGNED_BYTE,true,32]].forEach(([l,n,t,z,o])=>{gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,n,t,z,36,o)});gl.bindVertexArray(null);return{a,vb,ib,n:i.length}}
 function model(pos,nor,mat,idx){const a=gl.createVertexArray();gl.bindVertexArray(a);buf(new Float32Array(pos));gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);buf(new Float32Array(nor));gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,3,gl.FLOAT,false,0,0);if(mat){buf(new Float32Array(mat));gl.enableVertexAttribArray(3);gl.vertexAttribPointer(3,1,gl.FLOAT,false,0,0)}buf(new Uint16Array(idx),gl.ELEMENT_ARRAY_BUFFER);gl.bindVertexArray(null);return{a,n:idx.length}}
 function smooth(p,ix){const n=new Float32Array(p.length);for(let i=0;i<ix.length;i+=3){const[a,b,c]=[ix[i]*3,ix[i+1]*3,ix[i+2]*3],u=[p[b]-p[a],p[b+1]-p[a+1],p[b+2]-p[a+2]],v=[p[c]-p[a],p[c+1]-p[a+1],p[c+2]-p[a+2]],q=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];for(const k of[a,b,c]){n[k]+=q[0];n[k+1]+=q[1];n[k+2]+=q[2]}}for(let i=0;i<n.length;i+=3){const l=Math.hypot(n[i],n[i+1],n[i+2])||1;n[i]/=l;n[i+1]/=l;n[i+2]/=l}return n}
 // foliage: leaf cards on lumpy shells around a dark core, with a trunk
@@ -299,10 +306,12 @@ function broad(n,hs,sd){const P=[],N=[],U=[],I=[];let q=sd;const R=()=>rnd(q++);
     const rr=.70+.30*Math.sqrt(g)+(R()-.5)*.10,c=[d[0]*rr,d[1]*rr,1.5+d[2]*rr*.86],m=norm([d[0]*.7+(R()-.5)*.8,d[1]*.7+(R()-.5)*.8,d[2]*.5+.75]),ln=norm([d[0]*.8+(d[0]-near[0])*.9,d[1]*.8+(d[1]-near[1])*.9,d[2]*.8+.25]);
     card(P,N,U,I,c,m,hs*(.8+.45*R()),R()*TAU_,ln,Math.min(1.12,.42+.5*g+.30*(d[2]*.5+.5)+.12*R()),R()*4|0)}
   return foliage(P,N,U,I)}
+// from high up a tree is only a few leaf cards
+function far(up){const P=[],N=[],U=[],I=[],f=[[0,0,.95,0,0,1,.80],[.30,.12,.66,.6,.2,.8,.62],[-.24,.20,.60,-.5,.5,.8,.62]];for(const[x,y,z,a,b,c,h]of f)card(P,N,U,I,[x*(up?.6:1),y*(up?.6:1),up?z*2.2:.8+z*.9],norm([a,b,c]),h*(up?.98:1.3),x*9,norm([a*.8,b*.8,1]),up?.8:.95,(x*10|0)&3);return foliage(P,N,U,I)}
 function fir(t,k,sd){const P=[],N=[],U=[],I=[];let q=sd;const R=()=>rnd(q++);core(P,N,U,I,.30,1.25,1.7,6,4);trunk(P,N,U,I,.8,.06);
   for(let i=0;i<t;i++){const f=i/t,z=.45+f*2.6,r=.92*(1-f*.86),m=Math.max(3,Math.round(k*(1-f*.6)));for(let j=0;j<m;j++){const a=j/m*TAU_+i*1.3+R()*.3,d=[Math.cos(a),Math.sin(a)];card(P,N,U,I,[d[0]*r*.56,d[1]*r*.56,z+(R()-.5)*.12],norm([d[0]*.62,d[1]*.62,.8]),r*.52+.06,a+.785,norm([d[0],d[1],.65]),.55+.45*f+.2*R(),R()*4|0)}}
   return foliage(P,N,U,I)}
-const TAU_=Math.PI*2,trees={d0:broad(210,.215,11),d1:broad(90,.31,12),d2:broad(30,.50,13),d3:broad(9,.72,14),c0:fir(9,8,21),c1:fir(6,6,22),c2:fir(4,4,23),c3:fir(2,4,24)};
+const TAU_=Math.PI*2,trees={d0:broad(210,.215,11),d1:broad(90,.31,12),d2:broad(30,.50,13),d3:broad(9,.72,14),c0:fir(9,8,21),c1:fir(6,6,22),c2:fir(4,4,23),c3:fir(2,4,24),d4:far(0),c4:far(1)};
 // one drawing of foliage and bare twigs, in four variations: red = brightness, green = twigs, alpha = leaves
 const leafT=(()=>{const n=512,c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d',{willReadFrequently:true}),o=new Uint8Array(n*n*4);let q=77;const R=()=>rnd(q++),g=n/2;
   for(let k=0;k<4;k++){x.save();x.beginPath();x.rect(k%2*g,(k>>1)*g,g,g);x.clip();x.translate(k%2*g+g/2,(k>>1)*g+g/2);for(let i=0;i<330;i++){const a=R()*TAU_,d=Math.pow(R(),.62)*g*.45*(.70+.16*Math.sin(a*3+k*2)+.14*Math.sin(a*7+k*5)),b=95+160*(.35+.65*R())*(.55+.45*i/330)|0;x.fillStyle=`rgb(${b},0,0)`;x.save();x.translate(Math.cos(a)*d,Math.sin(a)*d);x.rotate(a+R()*2-1);x.beginPath();x.ellipse(0,0,g*(.030+.022*R()),g*(.017+.012*R()),0,0,TAU_);x.fill();x.restore()}x.restore()}
@@ -344,23 +353,38 @@ cars.push(
   loft([[[2.5,-.02,.02,.02,.02,0],[3.3,-.5,.5,.5,.5,0],[3.9,-.55,.55,.55,.55,0],[4.4,-.3,.3,.3,.3,0]]],[[0,0,1.3,.1,.1,2.6,5]]),
   // 13 traffic light, coloured by its lamp
   loft([T([[0,-.07,.07,.07,.06,6],[3,-.05,.05,.05,.04,6]],6)],[[0,0,3.05,.42,.42,.75,1],[0,0,3.5,.34,.34,.24,0]]));
+// 14 paraglider: an arched wing, thin lines and a pilot in a harness. 15 bird. 16 landing mark
+cars.push(
+  (()=>{const P=[],N=[],M=[],I=[],n=24,R=6.4,tri=(a,b,c,m)=>{const u=[0,1,2].map(k=>b[k]-a[k]),v=[0,1,2].map(k=>c[k]-a[k]),q=norm(crs(u,v)),s=P.length/3;for(const p of[a,b,c]){P.push(...p);N.push(...q);M.push(m)}I.push(s,s+1,s+2)},quad=(a,b,c,d,m)=>{tri(a,b,c,m);tri(a,c,d,m)};
+    const sec=i=>{const t=i/n*2-1,g=t*1.02,ch=2.9*Math.sqrt(1-.72*t*t),y=Math.sin(g)*R,z=7.4-R*(1-Math.cos(g)),x=.55-.35*t*t,ny=Math.sin(g),nz=Math.cos(g),pt=(u,h)=>[x+ch*(.42-u),y+ny*h,z+nz*h];return{f:pt(0,0),a:pt(.18,.34),b:pt(.55,.27),e:pt(1,0),lo:pt(.3,-.08),y,x}};
+    for(let i=0;i<n;i++){const A=sec(i),B=sec(i+1),m=i<3||i>n-4?5:(i===8||i===15)?5:0;quad(A.f,B.f,B.a,A.a,m===0?0:5);quad(A.a,B.a,B.b,A.b,m);quad(A.b,B.b,B.e,A.e,m);quad(A.f,A.lo,B.lo,B.f,6);quad(A.lo,A.e,B.e,B.lo,m)}
+    for(const i of[1,5,9,15,19,23])for(const u of[.05,.62]){const S_=sec(i),q=[S_.f[0]*(1-u)+S_.e[0]*u,S_.f[1],S_.f[2]-.05],p=[.05,i<12?-.24:.24,1.35];const w=.022;quad([p[0]-w,p[1],p[2]],[p[0]+w,p[1],p[2]],[q[0]+w,q[1],q[2]],[q[0]-w,q[1],q[2]],2);quad([p[0]+w,p[1],p[2]],[p[0]-w,p[1],p[2]],[q[0]-w,q[1],q[2]],[q[0]+w,q[1],q[2]],2)}
+    for(const[x,y,z,l,w,h,m]of[[-.12,0,.62,.62,.5,.62,2],[.02,0,1.1,.34,.44,.55,0],[.02,0,1.52,.26,.24,.28,5],[.62,.11,.52,.95,.16,.17,20],[.62,-.11,.52,.95,.16,.17,20],[1.12,.11,.44,.24,.14,.24,2],[1.12,-.11,.44,.24,.14,.24,2],[.06,.32,1.42,.12,.11,.5,0],[.06,-.32,1.42,.12,.11,.5,0]]){const c=(a,b,d)=>[x+a*l/2,y+b*w/2,z+d*h/2];quad(c(1,-1,-1),c(1,1,-1),c(1,1,1),c(1,-1,1),m);quad(c(-1,1,-1),c(-1,-1,-1),c(-1,-1,1),c(-1,1,1),m);quad(c(1,1,-1),c(-1,1,-1),c(-1,1,1),c(1,1,1),m);quad(c(-1,-1,-1),c(1,-1,-1),c(1,-1,1),c(-1,-1,1),m);quad(c(-1,-1,1),c(1,-1,1),c(1,1,1),c(-1,1,1),m)}
+    return model(P,N,M,I)})(),
+  (()=>{const s=2.1,V=[[.5,0,0],[-.45,0,.03],[.12,.75,.22],[-.2,.7,.2],[-.12,1.7,.06],[.12,-.75,.22],[-.2,-.7,.2],[-.12,-1.7,.06],[-.75,.16,.02],[-.75,-.16,.02]].map(v=>v.map(q=>q*s)),I=[0,2,3,0,3,1,2,4,3,0,6,5,0,1,6,5,6,7,1,8,9];return model(V.flat(),V.flatMap(()=>[0,0,1]),V.map((_,i)=>i===4||i===7?2:5),I)})(),
+  (()=>{const P=[],N=[],M=[],I=[];for(const[a,b,m]of[[0,5,7],[13.8,16,7],[28,30.5,7]]){const s=P.length/3;for(let i=0;i<=72;i++){const g=i*TAU_/72;for(const r of[a,b]){P.push(Math.cos(g)*r,Math.sin(g)*r,0);N.push(0,0,1);M.push(m)}if(i)I.push(s+i*2-2,s+i*2-1,s+i*2+1,s+i*2-2,s+i*2+1,s+i*2)}}return model(P,N,M,I)})());
 const ped=loft([T([[.80,-.13,.13,.21,.12,26],[1.10,-.15,.15,.24,.14,26],[1.36,-.15,.15,.25,.14,26],[1.46,-.10,.10,.16,.09,26]],26),T([[1.46,-.10,.11,.095,.09,24],[1.60,-.12,.12,.11,.1,25],[1.74,-.09,.09,.08,.08,25]],25)],[[.02,.10,.42,.15,.13,.84,20],[.02,-.10,.42,.15,.13,.84,21],[0,.29,1.12,.12,.10,.55,22],[0,-.29,1.12,.12,.10,.55,23]]);
 const pole=loft([T([[0,-.09,.09,.09,.08,6],[6.6,-.06,.06,.06,.05,6]],6)],[[.8,0,6.6,1.7,.08,.08,6],[1.6,0,6.55,.75,.26,.1,8],[1.6,0,6.49,.6,.2,.03,7]]);
 const unit=(()=>{const a=gl.createVertexArray();gl.bindVertexArray(a);buf(new Float32Array([-1,-1,1,-1,-1,1,1,1]));gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);gl.bindVertexArray(null);return a})();
+const grid=(()=>{const n=64,P=[],I=[];for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){P.push(i*1000/n,j*1000/n);if(i<n&&j<n){const k=j*(n+1)+i;I.push(k,k+1,k+n+2,k,k+n+2,k+n+1)}}const a=gl.createVertexArray();gl.bindVertexArray(a);buf(new Float32Array(P));gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);buf(new Uint16Array(I),gl.ELEMENT_ARRAY_BUFFER);gl.bindVertexArray(null);return{a,n:I.length}})();
 const empty=gl.createVertexArray();
 const skidB=gl.createBuffer(),skidA=gl.createVertexArray();gl.bindVertexArray(skidA);gl.bindBuffer(gl.ARRAY_BUFFER,skidB);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
 gl.bindVertexArray(null);const dyn=gl.createBuffer();
 
 // ---------- tiles
 function upload(o){
-  const T={ti:o.ti,tj:o.tj,x:o.ox,y:o.oy,g:vao(o.gv,o.gi),go:o.go,bo:o.bo,b:vao(o.bv,o.bi),t:buf(o.tf),to:o.to,co:o.co,l:buf(o.lf),lo:o.lo,hz:o.hz+6,bb:o.bb,cars:o.cf,lamps:o.lf,seg:o.seg,sc:o.sc,sl:o.sl,ras:o.ras,rf:o.rf,wp:o.wp,decks:o.decks.map(d=>{const p=d.p;let a=1e9,b=1e9,c=-1e9,e=-1e9;for(let i=0;i<p.length;i+=3){p[i]+=o.ox;p[i+1]+=o.oy;a=Math.min(a,p[i]);b=Math.min(b,p[i+1]);c=Math.max(c,p[i]);e=Math.max(e,p[i+1])}return{w:d.w,p,bb:[a-3,b-3,c+3,e+3]}})};return T}
-function drop(T){for(const m of[T.g,T.b]){gl.deleteVertexArray(m.a);gl.deleteBuffer(m.vb);gl.deleteBuffer(m.ib)}for(const b of[T.t,T.l])gl.deleteBuffer(b)}
+  const W={wait:0},T={W,ti:o.ti,tj:o.tj,x:o.ox,y:o.oy,g:vaoL(W,o.gv,o.gi),go:o.go,bo:o.bo,b:vaoL(W,o.bv,o.bi),t:slow(W,o.tf),to:o.to,co:o.co,l:slow(W,o.lf),lo:o.lo,hz:o.hz+6,bb:o.bb,cars:o.cf,lamps:o.lf,seg:o.seg,sc:o.sc,sl:o.sl,ras:o.ras,rf:o.rf,top:o.top,wp:o.wp,decks:o.decks.map(d=>{const p=d.p;let a=1e9,b=1e9,c=-1e9,e=-1e9;for(let i=0;i<p.length;i+=3){p[i]+=o.ox;p[i+1]+=o.oy;a=Math.min(a,p[i]);b=Math.min(b,p[i+1]);c=Math.max(c,p[i]);e=Math.max(e,p[i+1])}return{w:d.w,p,bb:[a-3,b-3,c+3,e+3]}})};return T}
+function drop(T){T.W.dead=true;for(const m of[T.g,T.b]){gl.deleteVertexArray(m.a);gl.deleteBuffer(m.vb);gl.deleteBuffer(m.ib)}for(const b of[T.t,T.l])gl.deleteBuffer(b)}
 // ---------- terrain heights (metres) and how much sky each place sees
 // one square of 4 x 4 km that wraps round and follows the camera; each slot holds one tile
 let HG0=[0,0];const SPN=512/1000,slot=new Array(16).fill(''),land2=(fmt,int,type,f)=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,int,2048,2048);for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,f],[gl.TEXTURE_MAG_FILTER,f],[gl.TEXTURE_WRAP_S,gl.REPEAT],[gl.TEXTURE_WRAP_T,gl.REPEAT]])gl.texParameteri(gl.TEXTURE_2D,k,v);return t},htT=land2(gl.RED,gl.R32F,gl.FLOAT,gl.NEAREST),svT=land2(gl.RED,gl.R8,gl.UNSIGNED_BYTE,gl.LINEAR),hbuf=new Float32Array(512*512);
 function origin(x,y){HG0=[x,y]}
-function land(i,j,t){const k=(j&3)*4+(i&3),n=i+','+j;if(slot[k]===n)return false;slot[k]=n;for(let y=0;y<512;y++)for(let x=0;x<512;x++)hbuf[y*512+x]=t.h[y*513+x]/25-20;
-  gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,htT);gl.texSubImage2D(gl.TEXTURE_2D,0,(i&3)*512,(j&3)*512,512,512,gl.RED,gl.FLOAT,hbuf);
+let LJ=null;
+function land(i,j,t,all){const k=(j&3)*4+(i&3),n=i+','+j;if(slot[k]===n)return false;if(!LJ||LJ.n!==n)LJ={n,y:0};
+  if(!all){const y0=LJ.y,m=128;for(let y=0;y<m;y++)for(let x=0,p=(y0+y)*513,q=y*512;x<512;x++)hbuf[q+x]=t.h[p+x]/25-20;gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,htT);gl.texSubImage2D(gl.TEXTURE_2D,0,(i&3)*512,(j&3)*512+y0,512,m,gl.RED,gl.FLOAT,hbuf);LJ.y+=m;gl.activeTexture(gl.TEXTURE0);if(LJ.y<512)return true}
+  else for(let y=0;y<512;y++)for(let x=0;x<512;x++)hbuf[y*512+x]=t.h[y*513+x]/25-20;
+  slot[k]=n;LJ=null;
+  if(all){gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,htT);gl.texSubImage2D(gl.TEXTURE_2D,0,(i&3)*512,(j&3)*512,512,512,gl.RED,gl.FLOAT,hbuf)}
   gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,svT);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);gl.pixelStorei(gl.UNPACK_ROW_LENGTH,513);gl.texSubImage2D(gl.TEXTURE_2D,0,(i&3)*512,(j&3)*512,512,512,gl.RED,gl.UNSIGNED_BYTE,t.s);gl.pixelStorei(gl.UNPACK_ROW_LENGTH,0);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);gl.activeTexture(gl.TEXTURE0);return true}
 // ---------- matrices (column major)
 let last=null;
@@ -371,31 +395,34 @@ const persp=(f,a,n,z)=>{const t=1/Math.tan(f/2);return new Float32Array([t/a,0,0
 const look=(e,c,u)=>{let z=[e[0]-c[0],e[1]-c[1],e[2]-c[2]],l=Math.hypot(...z);z=z.map(v=>v/l);let x=[u[1]*z[2]-u[2]*z[1],u[2]*z[0]-u[0]*z[2],u[0]*z[1]-u[1]*z[0]];l=Math.hypot(...x);x=x.map(v=>v/l);const y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]],d=v=>-(v[0]*e[0]+v[1]*e[1]+v[2]*e[2]);return new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,d(x),d(y),d(z),1])};
 const use=(p,o)=>{gl.useProgram(p.p);for(const k in o){const l=p.u[k];if(!l)continue;const v=o[k];if(typeof v==='number')gl.uniform1f(l,v);else if(v.length===2)gl.uniform2fv(l,v);else if(v.length===3)gl.uniform3fv(l,v);else if(v.length===4)gl.uniform4fv(l,v);else gl.uniformMatrix4fv(l,false,v)}};
 const samp=p=>{gl.useProgram(p.p);for(const[n,i]of[['uSh',0],['uAO',1],['uLM',2],['uT',3],['uA',0],['uB',1],['uB2',2],['uHt',4],['uSv',5],['uLf',6]])if(p.u[n])gl.uniform1i(p.u[n],i)};
-[ground,bld,tree,obj,blur,post,tun,base,skid,dTree,dObj].forEach(samp);
+[gridP,ground,bld,tree,obj,blur,post,tun,base,skid,dTree,dObj].forEach(samp);
 const inst=(b,l,n,stride,off)=>{gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,n,gl.FLOAT,false,stride,off);gl.vertexAttribDivisor(l,1)};
 const stats={tri:0,draw:0};
 let tunnelMesh=null;
 function render(V){
   // V: target {cx,cy}, height h, tilt, tiles, light, dyn lists
   const{cx,cy,h,tilt,L}=V,w=S.w,H=S.h,asp=w/H,fov=V.fov;stats.tri=stats.draw=0;
-  const zc=V.zc||0,down=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,-zc,1]),eye=[0,-Math.sin(tilt)*h,Math.cos(tilt)*h],P=persp(fov,asp,Math.max(1,h*.12),h*3+900),VP=mul(mul(P,look(eye,[0,0,0],[0,Math.cos(tilt),Math.sin(tilt)||0])),down);eye[2]+=zc;const wrapN=v=>((v*SPN)%2048+2048)%2048,ho=[wrapN(cx-HG0[0]),wrapN(cy-HG0[1]),SPN,0];
+  const zc=V.zc||0,down=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,-zc,1]),yaw=V.yaw??Math.PI/2,fx=V.yaw===undefined?0:Math.cos(yaw),fy=V.yaw===undefined?1:Math.sin(yaw),eye=[-fx*Math.sin(tilt)*h,-fy*Math.sin(tilt)*h,Math.cos(tilt)*h],P=persp(fov,asp,Math.max(1,h*.12),h*3+900),VP=mul(mul(P,look(eye,[0,0,0],[fx*Math.cos(tilt),fy*Math.cos(tilt),Math.sin(tilt)||0])),down);eye[2]+=zc;const wrapN=v=>((v*SPN)%2048+2048)%2048,ho=[wrapN(cx-HG0[0]),wrapN(cy-HG0[1]),SPN,0];
   last={VP,cx,cy};
-  const hh=Math.tan(fov/2)*h,far=tilt>.05?1.9:1.06;let hx=hh*asp*(tilt>.05?1.5:1.04),hy=hh*far;const ay=tilt>.05?hh*.55:0;
-  const half=Math.max(hx,hy)+4,area=[0,ay,1/half,half];
+  const hh=Math.tan(fov/2)*h,far=tilt>.05?1.9:1.06;let hx=hh*asp*(tilt>.05?1.5:1.04),hy=hh*far;let ax0=0,ay=tilt>.05?hh*.55:0;if(V.yaw!==undefined){const a=Math.abs(fx),b=Math.abs(fy),X=b*hx+a*hy,Y=a*hx+b*hy;ax0=fx*ay;ay*=fy;hx=X;hy=Y}
+  const half=Math.max(hx,hy)+4,area=[ax0,ay,1/half,half];
   const cm=[((cx%1024)+1024)%1024,((cy%1024)+1024)%1024];
   // visibility
-  const vis=(x0,y0,x1,y1,z,m)=>{const k=1+z/Math.max(20,h-z)*.0;return x1>-hx*k-m&&x0<hx*k+m&&y1>ay-hy*k-m&&y0<ay+hy*k+m};
+  const vis=(x0,y0,x1,y1,z,m)=>{const k=1+z/Math.max(20,h-z)*.0;return x1>ax0-hx*k-m&&x0<ax0+hx*k+m&&y1>ay-hy*k-m&&y0<ay+hy*k+m};
   const TV=[],SV=[];for(const t of V.tiles){const ox=t.x-cx,oy=t.y-cy,b=t.bb;t.o=[ox,oy];if(vis(ox+b[0],oy+b[1],ox+b[2],oy+b[3],0,2))TV.push(t);const e=Math.min(400,t.hz/Math.max(.2,L.sun[2]));if(vis(ox+b[0]-(L.sun[0]>0?0:-0)-(L.sun[0]>0?e:0)*0-e,oy+b[1]-e,ox+b[2]+e,oy+b[3]+e,0,2))SV.push(t)}
   // chunk ranges of instanced things inside a view margin
   const ranges=(t,off,m)=>{const r=[];for(let j=0;j<4;j++){let a=-1,b=-1;for(let i=0;i<4;i++){const x=t.o[0]+i*250,y=t.o[1]+j*250;if(vis(x,y,x+250,y+250,0,m)){if(a<0)a=j*4+i;b=j*4+i+1}}if(a>=0&&off[b]>off[a])r.push([off[a],off[b]-off[a]])}return r};
   // draw the cells of a list that lie inside the view, joined where they follow each other
-  const cellsOf=(t,off,k,m,sa=0,sb=0)=>{const o=k*257,x0=t.o[0]-500,y0=t.o[1]-500,cl=v=>Math.max(0,Math.min(15,Math.floor(v/125))),i0=cl(-hx-m-Math.max(sa,0)-x0),i1=cl(hx+m-Math.min(sa,0)-x0),j0=cl(ay-hy-m-Math.max(sb,0)-y0),j1=cl(ay+hy+m-Math.min(sb,0)-y0);let a=-1,b=-1;const go=()=>{if(a>=0&&b>a){gl.drawElements(gl.TRIANGLES,b-a,gl.UNSIGNED_INT,a*4);stats.tri+=(b-a)/3;stats.draw++}a=-1};
-    for(let j=j0;j<=j1;j++){const s=off[o+j*16+i0],e=off[o+j*16+i1+1];if(e===s)continue;if(a>=0&&b===s)b=e;else{go();a=s;b=e}}go()};
-  const lod=h>420?3:h>190?2:h>78?1:0;
-  const drawTrees=(p,list,m,low=0)=>{const l=Math.min(3,lod+low),cl=v=>Math.max(0,Math.min(15,Math.floor(v/62.5)));gl.uniform1f(p.u.uFar,lod===3?1:0);for(const[kind,M]of[[0,trees['d'+l]],[1,trees['c'+l]]]){gl.uniform1f(p.u.uKind,kind);gl.bindVertexArray(M.a);
-    for(const t of list){gl.uniform2fv(p.u.uOff,t.o);const x0=t.o[0],y0=t.o[1],i0=cl(-hx-m-x0),i1=cl(hx+m-x0),j0=cl(ay-hy-m-y0),j1=cl(ay+hy+m-y0);
+  const cellsOf=(t,off,k,m,sa=0,sb=0)=>{const o=k*257,x0=t.o[0]-500,y0=t.o[1]-500,cl=v=>Math.max(0,Math.min(15,Math.floor(v/125))),i0=cl(ax0-hx-m-Math.max(sa,0)-x0),i1=cl(ax0+hx+m-Math.min(sa,0)-x0),j0=cl(ay-hy-m-Math.max(sb,0)-y0),j1=cl(ay+hy+m-Math.min(sb,0)-y0);let a=-1,b=-1;const go=()=>{if(a>=0&&b>a){gl.drawElements(gl.TRIANGLES,b-a,gl.UNSIGNED_INT,a*4);stats.tri+=(b-a)/3;stats.draw++}a=-1};
+    for(let j=j0;j<=j1;j++){let c0=i0,c1=i1;if(wedge){const M=m+40,w=wedge(y0+j*125-M-Math.max(sb,0),y0+j*125+125+M-Math.min(sb,0));if(w[1]<w[0])continue;c0=Math.max(i0,cl(w[0]-M-Math.max(sa,0)-x0));c1=Math.min(i1,cl(w[1]+M-Math.min(sa,0)-x0));if(c1<c0)continue}const s=off[o+j*16+c0],e=off[o+j*16+c1+1];if(e===s)continue;if(a>=0&&b===s)b=e;else{go();a=s;b=e}}go()};
+  const lod=h>420?3:h>190?2:h>78?1:0,high=V.yaw!==undefined&&h>300;
+  // seen from a turning camera the picture covers a wedge of ground: per strip, how far it reaches to each side
+  let wedge=null;if(V.yaw!==undefined){const t=Math.tan(fov/2),ez=eye[2]-zc,C=[];for(const[a,b]of[[-1,-1],[1,-1],[1,1],[-1,1]]){const ct=Math.cos(tilt),si=Math.sin(tilt),dz=-ct+b*t*si,dh=si+b*t*ct,k=(ez+(V.low??40+h*.12))/-dz,F=dh*k,R=a*t*asp*k;C.push([eye[0]+fx*F+fy*R,eye[1]+fy*F-fx*R])}
+    wedge=(y0,y1)=>{let a=1e9,b=-1e9;for(let i=0;i<4;i++){const p=C[i],q=C[(i+1)%4];for(const v of[p,q])if(v[1]>=y0&&v[1]<=y1){a=Math.min(a,v[0]);b=Math.max(b,v[0])}for(const y of[y0,y1])if((p[1]-y)*(q[1]-y)<0){const x=p[0]+(q[0]-p[0])*(y-p[1])/(q[1]-p[1]);a=Math.min(a,x);b=Math.max(b,x)}}return[a,b]}}
+  const drawTrees=(p,list,m,low=0)=>{const l=high?4:Math.min(3,lod+low),cl=v=>Math.max(0,Math.min(15,Math.floor(v/62.5)));gl.uniform1f(p.u.uFar,lod===3?1:0);for(const[kind,M]of[[0,trees['d'+l]],[1,trees['c'+l]]]){gl.uniform1f(p.u.uKind,kind);gl.bindVertexArray(M.a);
+    for(const t of list){gl.uniform2fv(p.u.uOff,t.o);const x0=t.o[0],y0=t.o[1],i0=cl(ax0-hx-m-x0),i1=cl(ax0+hx+m-x0),j0=cl(ay-hy-m-y0),j1=cl(ay+hy+m-y0);
       for(let k=0;k<(lod===3?1:2);k++){let a=-1,b=-1;const go=()=>{if(b>a&&a>=0){inst(t.t,4,4,16,a*16);gl.drawElementsInstanced(gl.TRIANGLES,M.n,gl.UNSIGNED_SHORT,0,b-a);stats.tri+=M.n/3*(b-a);stats.draw++}a=-1};
-        for(let j=j0;j<=j1;j++){const s=t.to[k*257+j*16+i0],e=t.to[k*257+j*16+i1+1];if(s===e)continue;if(a>=0&&b===s)b=e;else{go();a=s;b=e}}go()}}}};
+        for(let j=j0;j<=j1;j++){let c0=i0,c1=i1;if(wedge){const M=m+34,w=wedge(y0+j*62.5-M,y0+j*62.5+62.5+M);if(w[1]<w[0])continue;c0=Math.max(i0,cl(w[0]-M-x0));c1=Math.min(i1,cl(w[1]+M-x0));if(c1<c0)continue}const s=t.to[k*257+j*16+c0],e=t.to[k*257+j*16+c1+1];if(s===e)continue;if(a>=0&&b===s)b=e;else{go();a=s;b=e}}go()}}}};
   // dynamic objects: one buffer, groups of [mesh, start, count]
   gl.bindBuffer(gl.ARRAY_BUFFER,dyn);gl.bufferData(gl.ARRAY_BUFFER,V.obj,gl.DYNAMIC_DRAW);
   const drawObj=p=>{gl.uniform1f(p.u.uLift,0);gl.uniform2fv(p.u.uOff,[0,0]);for(const[k,s,n]of V.groups){if(!n)continue;const M=k==='ped'?ped:cars[k];gl.bindVertexArray(M.a);inst(dyn,4,4,48,s*48);inst(dyn,5,4,48,s*48+16);inst(dyn,6,4,48,s*48+32);gl.drawElementsInstanced(gl.TRIANGLES,M.n,gl.UNSIGNED_SHORT,0,n);stats.draw++}};
@@ -404,7 +431,7 @@ function render(V){
   // shadow casters: whatever can throw its shade into the picture
   const sx=L.sun[0]/Math.max(.2,L.sun[2]),sy=L.sun[1]/Math.max(.2,L.sun[2]),casts=T=>{const e=Math.min(150,T.hz)*1.05;return[-sx*e,-sy*e]};
   // 1 shadow map, snapped to texels
-  const s=L.sun,up=Math.abs(s[2])>.99?[0,1,0]:[0,0,1],Vl=look([s[0],s[1],s[2]],[0,0,0],up),R=half*1.18+12,tl=2*R/SHN,lx=Vl[0]*cx+Vl[4]*cy,ly=Vl[1]*cx+Vl[5]*cy,cyl=[Vl[4]*ay,Vl[5]*ay];
+  const s=L.sun,up=Math.abs(s[2])>.99?[0,1,0]:[0,0,1],Vl=look([s[0],s[1],s[2]],[0,0,0],up),R=half*1.18+12,tl=2*R/SHN,lx=Vl[0]*cx+Vl[4]*cy,ly=Vl[1]*cx+Vl[5]*cy,cyl=[Vl[0]*ax0+Vl[4]*ay,Vl[1]*ax0+Vl[5]*ay];
   const ax=((lx+cyl[0])%tl),ayy=((ly+cyl[1])%tl),D=half*2+520;
   const O=new Float32Array([1/R,0,0,0,0,1/R,0,0,0,0,-1/D,0,-(cyl[0]-ax)/R,-(cyl[1]-ayy)/R,0,1]),SM=mul(mul(O,Vl),down);
   gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,htT);gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,svT);gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,leafT);gl.activeTexture(gl.TEXTURE0);
@@ -416,8 +443,8 @@ function render(V){
   }
   gl.disable(gl.POLYGON_OFFSET_FILL);
   // 2 footprints blurred into ambient occlusion
-  gl.disable(gl.DEPTH_TEST);const AM=new Float32Array([1/half,0,0,0,0,1/half,0,0,0,0,-.001,0,0,-ay/half,0,1]);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,ao[0].f);gl.viewport(0,0,AON,AON);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);use(maskP,{uVP:AM});drawB(maskP,TV);
+  gl.disable(gl.DEPTH_TEST);const AM=new Float32Array([1/half,0,0,0,0,1/half,0,0,0,0,-.001,0,-ax0/half,-ay/half,0,1]);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,ao[0].f);gl.viewport(0,0,AON,AON);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT);if(!high||h<560){use(maskP,{uVP:AM});drawB(maskP,TV)}
   gl.bindVertexArray(empty);const bl=(src,dst,dx,dy,th=0)=>{gl.bindFramebuffer(gl.FRAMEBUFFER,dst.f);gl.viewport(0,0,dst.w,dst.h);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,src);use(blur,{uD:[dx,dy],uTh:th});gl.drawArrays(gl.TRIANGLES,0,3)};
   const br=Math.max(.35/AON,1.0/(2*half));bl(ao[0].t,ao[1],br,0);bl(ao[1].t,ao[0],0,br);
   // 3 light map
@@ -439,7 +466,7 @@ function render(V){
   }else{
     gl.depthFunc(gl.ALWAYS);if(V.gap&&mapT){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,mapT);use(base,{uVP:VP,uSky:L.sky,uSunC:L.sunC,uBox:[V.box[0]-cx,V.box[1]-cy,V.box[2]-cx,V.box[3]-cy]});gl.bindVertexArray(unit);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.bindTexture(gl.TEXTURE_2D,shT)}
     // the ground is painted layer by layer; a slightly sunken copy hides only what is behind a hill or a quay
-    const floor=d=>{gl.colorMask(false,false,false,false);gl.depthMask(true);use(depth,{uVP:VP,uDrop:d});for(const t of TV){gl.uniform2fv(depth.u.uOff,t.o);gl.bindVertexArray(t.g.a);cellsOf(t,t.go,0,2);cellsOf(t,t.go,1,60)}gl.colorMask(true,true,true,true)};
+    const floor=d=>{gl.colorMask(false,false,false,false);gl.depthMask(true);if(high){const has=t=>slot[(t.tj&3)*4+(t.ti&3)]===t.ti+','+t.tj,no=TV.filter(t=>!has(t));if(no.length){use(depth,{uVP:VP,uDrop:.35});for(const t of no){gl.uniform2fv(depth.u.uOff,t.o);gl.bindVertexArray(t.g.a);cellsOf(t,t.go,0,2);cellsOf(t,t.go,1,60)}}use(gridP,{uVP:VP,uHo:ho});gl.bindVertexArray(grid.a);for(const t of TV){if(!has(t))continue;gl.uniform2fv(gridP.u.uOff,t.o);gl.drawElements(gl.TRIANGLES,grid.n,gl.UNSIGNED_SHORT,0);stats.tri+=grid.n/3}gl.colorMask(true,true,true,true);return}use(depth,{uVP:VP,uDrop:d});for(const t of TV){gl.uniform2fv(depth.u.uOff,t.o);gl.bindVertexArray(t.g.a);cellsOf(t,t.go,0,2);cellsOf(t,t.go,1,60)}gl.colorMask(true,true,true,true)};
     gl.depthFunc(gl.LEQUAL);gl.clear(gl.DEPTH_BUFFER_BIT);floor(.35);gl.depthMask(false);use(ground,{...U,uElev:0});
     for(let k=0;k<6;k++){if(k===4){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE)}
       for(const t of TV){gl.uniform2fv(ground.u.uOff,t.o);gl.bindVertexArray(t.g.a);cellsOf(t,t.go,k,k===1||k===5?80:3)}}
@@ -449,7 +476,7 @@ function render(V){
     gl.disable(gl.BLEND);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);
     use(ground,{...U,uElev:1});for(let k=6;k<9;k++){if(k===8){gl.enable(gl.BLEND);gl.depthMask(false)}for(const t of TV){gl.uniform2fv(ground.u.uOff,t.o);gl.bindVertexArray(t.g.a);cellsOf(t,t.go,k,30)}}
     gl.disable(gl.BLEND);gl.depthMask(true);
-    floor(0);
+    if(!high)floor(0);
     use(bld,U);drawB(bld,TV);
     if(V.waves&&V.waves.length){gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE);gl.depthMask(false);use(wave,{uVP:VP,uSky:L.sky,uSunC:L.sunC});gl.bindVertexArray(unit);gl.bindBuffer(gl.ARRAY_BUFFER,dyn);gl.bufferData(gl.ARRAY_BUFFER,V.waves,gl.DYNAMIC_DRAW);inst(dyn,4,4,32,0);inst(dyn,5,4,32,16);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,V.waves.length/8);gl.bufferData(gl.ARRAY_BUFFER,V.obj,gl.DYNAMIC_DRAW);gl.disable(gl.BLEND);gl.depthMask(true)}
     use(obj,U);drawObj(obj);drawPoles(obj,TV);
@@ -463,5 +490,5 @@ function render(V){
   gl.activeTexture(gl.TEXTURE0);gl.bindVertexArray(null);
 }
 const setTunnels=(v,i)=>{tunnelMesh=vao(v,i)};
-return{gl,cv,size,textures,backdrop,origin,land,slot,upload,drop,render,setTunnels,project,stats,get dim(){return S}};
+return{gl,cv,size,textures,backdrop,origin,land,slot,upload,pump,drop,render,setTunnels,project,stats,get dim(){return S}};
 })();
