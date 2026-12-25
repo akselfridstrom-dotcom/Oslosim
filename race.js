@@ -54,7 +54,7 @@ const Net={db:null,user:null,room:null,id:null,times:new Map(),names:{},peers:[]
     try{await this.db.doc('times/'+this.id).set({...raw,p:out,at:Date.now()})}catch(e){console.warn('times not shared',e.code);this.sent='';this.write=false;this.paint()}},
   saveShift(){return this.save()},
   async saveGhost(i,t,p){if(!this.db||!this.id||this.write===false||this.all().some(v=>v.id===this.id&&!v.me&&v.l[i]&&v.l[i]<t))return;try{await this.db.doc('ghosts/'+this.id+'/legs/r3-'+(i+1)).set({t,p})}catch(e){console.warn('ghost not shared',e.code)}},
-  async ghost(i){const r=this.record(i);if(!r||r.me)return null;if(mem.P[r.k]&&(!r.id||r.id===this.id))try{const o=JSON.parse(localStorage.getItem(ghostKey(i,r.k))||'null');if(o&&Math.abs(o.t-r.t)<.05)return{n:r.n+' (record)',c:'#ffd23c',t:r.t,p:o.p}}catch(e){}if(!this.db||!r.id)return null;try{const s=await this.db.doc('ghosts/'+r.id+'/legs/r3-'+(i+1)).get(),v=s.exists&&s.data();if(!v||!Array.isArray(v.p)||v.p.length>40000||!v.p.every(n=>typeof n==='number'&&isFinite(n)))return null;if(Math.abs(v.t-r.t)>.05)return null;return{n:r.n+' (record)',c:'#ffd23c',t:r.t,p:v.p}}catch(e){return null}},
+  async ghost(i){const r=this.record(i);if(!r||r.me)return null;if(mem.P[r.k]&&(!r.id||r.id===this.id))try{const o=JSON.parse(localStorage.getItem(ghostKey(i,r.k))||'null');if(o&&Math.abs(o.t-r.t)<.05)return{n:r.n+"'s ghost",rec:true,c:'#ffd23c',t:r.t,p:o.p}}catch(e){}if(!this.db||!r.id)return null;try{const s=await this.db.doc('ghosts/'+r.id+'/legs/r3-'+(i+1)).get(),v=s.exists&&s.data();if(!v||!Array.isArray(v.p)||v.p.length>40000||!v.p.every(n=>typeof n==='number'&&isFinite(n)))return null;if(Math.abs(v.t-r.t)>.05)return null;return{n:r.n+"'s ghost",rec:true,c:'#ffd23c',t:r.t,p:v.p}}catch(e){return null}},
   send(dt){this.t-=dt;if(this.t>0||!this.room||!st.playing)return;this.t=.1;this.room.presence({nm:mem.me,x:Math.round(pl.x*10)/10,y:Math.round(pl.y*10)/10,z:Math.round((pl.z-(pl.wet?pl.wet.d:0))*10)/10,a:Math.round(pl.a*100)/100,m:mode(),ty:pl.car?pl.car.ty:0,l:hooks.racing()&&!Co.active()?S.leg+1:0,c:Math.round(S.clock),n:S.times.length,tot:Math.round(sum(S.times)+S.lost+(S.mode==='run'?S.clock+S.pen:0)),r:S.live||null}).catch(()=>{})},
   paint(){menu()},
   online(){const n=new Set(this.peers.map(p=>p.by||p.peer)).size;$('online').textContent=n?n+(n===1?' other player is':' other players are')+' in the city now':this.room?'No other players are here right now':'';$('bLive').style.display=n?'':'none'}};
@@ -102,8 +102,8 @@ function brief(i,left=0){
     c.append(el('p','over',S.full?'Leg '+(i+1)+' of 10':'Leg '+(i+1)+', single race'),el('h2','',cap(g.a)+' to '+g.b));
     const rec=Net.record(i),m=mem.best[i];c.append(el('p','',[g.km.toFixed(1)+' km',m?'your best '+fmt(m.t):'',rec?'record '+fmt(rec.t)+' by '+(rec.me?'you':rec.n):''].filter(Boolean).join(' · ')));
     c.append(el('p','rules','You start on foot: find a bike, scooter, car or stop on the way. Set your own waypoints on the map, because nothing else will show you the route. Crash or fall, and the leg starts again.'),el('p','dim','For comparison: about '+fmt(g.est.bike,0)+' by bike'+(g.ride.length?', ':' or ')+fmt(g.est.car,0)+' by car'+(g.ride.length?' or '+fmt(g.est.pt,0)+' by public transport.':'.')));
-    const w=el('p','ask','');c.append(w);const B=el('div','btns'),mk=(x,f,k)=>{const b=el('button','sec'),t=el('span','',x);b.append(el('kbd','',k),t);b.onclick=f;B.append(b);return b},pb=mk('',()=>O.act.map(true),'M'),go=mk('Start leg',()=>count(),'Enter');c.append(B);
-    S.paint=()=>{const n=S.wp.length;pb.lastChild.textContent=n?'Change route on the map':'Plan route on the map';pb.className=n?'sec':'pri';go.className=n?'pri':'sec';w.textContent=(left?'Everyone starts in '+Math.ceil(Math.max(0,auto))+' s. ':'')+(n?n+(n===1?' waypoint':' waypoints')+' set.':'No waypoints set.')};
+    const gh=el('p','ask','');gh.style.color='#ffd23c';c.append(gh);const w=el('p','ask','');c.append(w);const B=el('div','btns'),mk=(x,f,k)=>{const b=el('button','sec'),t=el('span','',x);b.append(el('kbd','',k),t);b.onclick=f;B.append(b);return b},pb=mk('',()=>O.act.map(true),'M'),go=mk('Start leg',()=>count(),'Enter');c.append(B);
+    S.paint=()=>{const n=S.wp.length,v=S.riv.find(r=>r.rec);gh.style.display=v?'':'none';gh.textContent=v?'You race against '+v.n+', '+fmt(v.t)+'.':'';pb.lastChild.textContent=n?'Change route on the map':'Plan route on the map';pb.className=n?'sec':'pri';go.className=n?'pri':'sec';w.textContent=(left?'Everyone starts in '+Math.ceil(Math.max(0,auto))+' s. ':'')+(n?n+(n===1?' waypoint':' waypoints')+' set.':'No waypoints set.')};
     if(left){go.style.display='none';autoFn=t=>{S.paint();if(t<=0){O.act.map(false);count()}}}
     S.paint();return k=>{if(k==='Enter'||k==='Space'){if(!left)count();return true}}});
   if(left){auto=left;S.paint()}
@@ -112,7 +112,7 @@ function brief(i,left=0){
 function place(i){
   const g=LEG[i];S.clock=0;S.pen=0;S.riv=[];S.used.clear();S.wi=0;S.over=S.cool=0;st.hold=true;st.free=null;st.zoom=1;panel(null);
   pl.reset();Object.assign(pl,{x:g.s[0],y:g.s[1],z:0,road:null,puff:1});pl.a=Math.PI/2;city.clear();O.restock();bus.t=0;bus.D.clear();bus.N.clear();
-  Net.ghost(i).then(v=>{if(v&&S.leg===i&&S.mode!=='menu'&&!S.riv.some(r=>r.c===v.c))S.riv.push(v)});
+  Net.ghost(i).then(v=>{if(v&&S.leg===i&&S.mode!=='menu'&&!S.riv.some(r=>r.c===v.c)){S.riv.push(v);if(S.mode==='brief')S.paint?.()}});
   g.riv.forEach(([t,p],i)=>{const k=RIVAL[i][3]||1;S.riv.push({n:RIVAL[i][0],c:RIVAL[i][1],t:t*k,p,k})});
   try{const o=JSON.parse(localStorage.getItem(ghostKey(i))||'null');if(o)S.riv.push({n:'Your best',c:'#c9a2ff',t:o.t,p:o.p})}catch(e){}
 }
@@ -138,6 +138,7 @@ function finish(){
     c.append(el('p','over',last?'All ten legs complete':'Leg '+(i+1)+' complete'),el('h2','',last?fmt(tot)+' in total':fmt(t)));
     const d=!old?'Your first finish on this leg.':best?fmt(old-t)+' faster than your best.':fmt(t-old)+' behind your best.';
     c.append(el('p','',(last?'Final leg '+fmt(t)+'. '+(bestT?(oldT?'New personal best, by '+fmt(oldT-tot)+'.':'Your first full race.'):'Your best total is '+fmt(mem.tot)+'.'):(!rec||t<rec.t?(rec?'New record! ':''):'')+d+' '+via+'.')+(S.pen?' Includes '+S.pen+' s of speeding fines.':'')+(S.tries?' '+S.tries+(S.tries===1?' restart':' restarts')+(S.lost?', '+fmt(S.lost)+' lost.':'.'):'')));
+    if((!rec||t<rec.t)&&Net.db&&Net.write!==false)c.append(el('p','ask','You hold this leg now. Others will race against your ghost.'));
     const L=el('div','res');list.forEach((v,q)=>{const r=el('div',v.me?'who me':'who');const n=el('span','',v.n);n.style.setProperty('--c',v.c);n.className='dot';r.append(el('b','',q+1),n,el('em','',fmt(v.t)));L.append(r)});c.append(L);
     if(S.full&&!last)c.append(el('p','ask','Total after '+(i+1)+(i?' legs: ':' leg: ')+fmt(tot)));
     if(last){const w=el('div','res');S.times.forEach((x,q)=>{const r=el('div','who');r.append(el('b','',q+1),el('span','',LEG[q].b),el('em','',fmt(x)));w.append(r)});c.append(w)}
@@ -233,11 +234,14 @@ hooks.frame=({add,who,beams,li,see})=>{
     docks.forEach(b=>tag('d'+b[0],'City bikes',b[0],b[1],2,'stop dock','#2f7fd6'))}
   for(const[k,t]of tags)if(t._n!==tagN){t.remove();tags.delete(k)}};
 
+// how far ahead or behind the record holder's ghost, or your own best run, measured by what is left to the finish
+function chase(){const v=S.riv.find(r=>r.rec)||S.riv.find(r=>r.n==='Your best'),g=LEG[S.leg].e;if(!v||S.mode!=='run')return'';const n=v.rec?v.n:'your best';if(S.clock>=v.t)return n+' has finished';if(v.x===undefined)return'';const d=Math.hypot(g[0]-v.x,g[1]-v.y)-away();return Math.abs(d)<8?'level with '+n:km(Math.abs(d))+(d>0?' ahead of ':' behind ')+n}
+
 // ---------- text on screen
 hooks.hud=()=>{
   const run=S.mode==='run'||S.mode==='count';$('rh').style.display=run?'':'none';$('rank').style.display=run?'':'none';
   Co.hud();
-  if(run){const g=LEG[S.leg],b=mem.best[S.leg]?.t;$('rhLeg').textContent=(S.full?'Leg '+(S.leg+1)+' of 10':'Leg '+(S.leg+1))+' to '+g.b;$('rhT').textContent=fmt(S.clock+S.pen)==='–'?'0:00.0':fmt(S.clock+S.pen);$('rhS').textContent=[S.full?'total '+fmt(sum(S.times)+S.lost+S.clock+S.pen):'',b?'best '+fmt(b):'',S.pen?'fines +'+S.pen+' s':'',S.tries?'try '+(S.tries+1):''].filter(Boolean).join(' · ');
+  if(run){const g=LEG[S.leg],b=mem.best[S.leg]?.t;$('rhLeg').textContent=(S.full?'Leg '+(S.leg+1)+' of 10':'Leg '+(S.leg+1))+' to '+g.b;$('rhT').textContent=fmt(S.clock+S.pen)==='–'?'0:00.0':fmt(S.clock+S.pen);$('rhS').textContent=[S.full?'total '+fmt(sum(S.times)+S.lost+S.clock+S.pen):'',b?'best '+fmt(b):'',S.pen?'fines +'+S.pen+' s':'',S.tries?'try '+(S.tries+1):'',chase()].filter(Boolean).join(' · ');
     const L=[{n:mem.me||'You',c:'#fff',d:away(),me:1},...S.riv.map(r=>S.clock>=r.t?{n:r.n,c:r.c,d:-1e6+r.t,t:r.t}:{n:r.n,c:r.c,d:r.x===undefined?1e9:Math.hypot(g.e[0]-r.x,g.e[1]-r.y)})];
     if(S.live)for(const p of Net.peers)if(p.presence?.r===S.live)L.push({n:Net.peer(p),c:'#fff',live:1,d:(+p.presence.n||0)>S.times.length?-2e6:p.presence.l===S.leg+1&&Number.isFinite(p.presence.x)?Math.hypot(g.e[0]-p.presence.x,g.e[1]-p.presence.y):1e8,tx:'total '+fmt(+p.presence.tot||0,0)});
     L.sort((a,b)=>a.d-b.d);const R=$('rank');while(R.children.length>L.length)R.lastChild.remove();L.forEach((v,i)=>{let e=R.children[i];if(!e){e=el('div','who');e.append(el('b'),el('span','dot'),el('em'));R.append(e)}e.className=v.me?'who me':'who';e.children[0].textContent=i+1;e.children[1].textContent=v.n;e.children[1].style.setProperty('--c',v.c);e.children[2].textContent=v.tx||(v.t?fmt(v.t,0):'')})}
