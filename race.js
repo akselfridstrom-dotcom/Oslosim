@@ -27,7 +27,7 @@ hooks.exit=()=>S.wp[S.wi]||null;
 // ---------- shared times, ghosts and live players
 const Net={db:null,user:null,room:null,id:null,times:new Map(),names:{},peers:[],raw:{},seen:new Set(),t:0,ok:false,
   async init(){
-    const use=n=>Promise.resolve(self.claude?.use?.(n)).catch(()=>null);
+    const use=n=>Promise.resolve((self.claude?.use?self.claude:self.OSLO_NET)?.use?.(n)).catch(()=>null);
     use('user').then(async u=>{this.user=u;if(u){this.id=await u.id().catch(()=>null);this.write=await u.can('data.write').catch(()=>null);this.paint();this.pull()}});
     use('db').then(d=>{this.db=d;if(!d){this.paint();return}d.collection('times').onSnapshot(s=>{this.ok=true;this.times.clear();this.raw={};for(const q of s.docs){const raw=q.data()||{};this.raw[q.id]=raw;this.times.set(q.id,this.list(raw))}this.live=!s.metadata?.fromCache;this.who([...this.times.keys()]);this.pull()},()=>{this.ok=false;this.paint()})});
     use('room').then(r=>{this.room=r;if(!r)return;r.onPeers(c=>{this.peers=c.peers.filter(p=>!p.sameTab&&p.kind==='viewer');this.who(this.peers.map(p=>p.by).filter(Boolean));for(const p of c.joined)if(p.presence?.go?.id)this.seen.add(p.presence.go.id);for(const p of c.updated){const g=p.presence?.go;if(!p.sameTab&&g&&typeof g.id==='string'&&!this.seen.has(g.id)){this.seen.add(g.id);invite(g.id,this.peer(p))}}this.online()},()=>{this.peers=[];this.online()})})},

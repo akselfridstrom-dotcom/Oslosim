@@ -8,7 +8,7 @@ A browser game set in a true-scale model of Oslo, seen from above. Walk, cycle, 
 
 ## Run it
 
-The game is plain HTML, CSS and JavaScript with WebGL 2. There is no build step and no server code. From this folder:
+The game is plain HTML, CSS and JavaScript with WebGL 2. There is no build step. From this folder:
 
 ```
 python3 -m http.server 8000
@@ -18,9 +18,18 @@ Then open http://localhost:8000. Opening `index.html` directly from disk does no
 
 To host it, serve this folder from any static web host. On GitHub Pages, choose *Deploy from a branch*, branch `main`, folder `/ (root)`.
 
-## What needs a backend
+## Shared records
 
-Players type a name to begin. Each name's best results are saved in the player's own browser. Shared records, ghosts of other players, player names and live races were built for Claude artifacts (`self.claude.use(...)` in `race.js`). Outside Claude they switch themselves off. To bring them back, replace that part, the `Net` object, with a database and a login of your own.
+Players type a name to begin. Each name's best results are saved in the player's own browser, and shared with everyone through a small server in `server/`, which runs on Cloudflare Workers with one Durable Object. The game itself is served by GitHub Pages.
+
+- `wrangler.jsonc` describes the server. When the repository is connected to Cloudflare, every push to `main` deploys it. `PAGES` lists the web addresses that may use it.
+- `online.js` holds the server's address. Without contact the game works as usual and sends the results later.
+- There is no login. Each browser makes a random key, and others only see a hash of it.
+- Every leg time is sent with the route that was travelled, and the server refuses times that do not fit (`server/src/check.js`).
+- To hide a name from the lists, add it to `server/src/hidden-names.json`.
+- Tests: in `server/`, run `npm install`, then `npm run dev -- --var "PAGES:http://localhost:8126"`, and `npm test` in another terminal.
+
+Live races still only work in the Claude version (`Net` in `race.js`).
 
 ## Files
 
@@ -30,6 +39,7 @@ Players type a name to begin. Each name's best results are saved in the player's
 | `sim.js` | Player, vehicles, traffic and pedestrians |
 | `transit.js` | Metro, tram and bus lines and timetable |
 | `race.js`, `courier.js` | The rules of each game, and the menu |
+| `online.js`, `server/` | Shared records: the game's side, and the server |
 | `gfx.js`, `worker.js` | Drawing, and building the 3D shapes |
 | `common.js`, `earcut.js` | Data decoder, polygon triangulation |
 | `fonts/` | The Overpass typeface |

@@ -1,0 +1,12 @@
+{
+  // The game itself is on GitHub Pages. This Worker only keeps the shared records, at /live.
+  // The name must match the name of the Worker in the Cloudflare dashboard.
+  "name": "oslosim",
+  "main": "server/src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "durable_objects": { "bindings": [{ "name": "CITY", "class_name": "City" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["City"] }],
+  // The only web pages that may use the shared records
+  "vars": { "PAGES": "https://akselfridstrom-dotcom.github.io", "GAME": "https://akselfridstrom-dotcom.github.io/Oslosim/" }
+}
