@@ -88,6 +88,10 @@ body.carded :is(#jobs,#jstrip){display:none!important}
 @media(pointer:coarse){#bJobs kbd,.jhead kbd{display:none}#jstrip{left:max(18px,env(safe-area-inset-left));right:auto;width:min(calc(100vw - 146px),300px);bottom:auto;top:calc(max(18px,env(safe-area-inset-top)) + 206px);font-size:14px}}
 @media(pointer:coarse) and (orientation:portrait){#toast{top:auto;bottom:calc(340px + env(safe-area-inset-bottom))}}
 @media(pointer:coarse) and (max-height:500px){#jobs{left:calc(50% - 170px);right:auto;width:340px;top:14px;bottom:44px;max-height:none}#jstrip{left:auto;right:calc(max(18px,env(safe-area-inset-right)) + 112px);top:16px;width:164px}}
+/* the player's name */
+#nameForm{max-width:520px;margin:4px 0 16px}#nameForm label{display:block;font-weight:900;font-size:18px;margin-bottom:6px}#nameForm>div{display:flex;gap:8px;flex-wrap:wrap}#who{flex:1 1 200px;min-width:0;min-height:52px;font:inherit;font-size:18px;font-weight:700;color:#16181c;background:#fff;border:3px solid #fff;border-radius:9px;padding:6px 14px 3px}#who::placeholder{color:#5b6470;font-weight:500}#who:focus{outline:3px solid var(--hot);outline-offset:1px}#nameForm.bad #who{border-color:#ff5a4a}#nameMsg{color:#ffb0a6;font-weight:700;margin:6px 0 0}#nameMsg:empty{display:none}#start #nameForm p.note{margin:6px 0 0}
+#nameIs{font-size:18px;margin:4px 0 14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}#nameIs b{font-weight:900;color:var(--hot);overflow-wrap:anywhere}#nameEdit{border:1px solid rgba(255,255,255,.45);border-radius:7px;padding:5px 12px 3px;min-height:40px;font-size:15px;font-weight:700;background:var(--panel)}
+.head em,.row small,.tot small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row small,.tot small{display:block;font-size:12px;font-weight:500;color:#c3ccd6;line-height:1.2}#board .me span{color:var(--hot);font-weight:700}
 /* start menu: explore first, then the games */
 .gh{font-size:18px;font-weight:900;line-height:1.2;margin:22px 0 8px;text-shadow:0 1px 6px #000}.games{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:520px;margin-bottom:12px}
 .game{background:var(--panel);border:1px solid rgba(255,255,255,.35);border-radius:9px;padding:12px 16px 10px;text-align:left;display:block;min-height:48px}.game:hover:not(:disabled){background:rgba(38,48,62,.95);border-color:#fff}.game:disabled{opacity:.5}.game b{display:block;font-weight:900;font-size:18px;line-height:1.2}.game span{display:block;font-size:15px;line-height:1.3;color:#dbe1e8;margin-top:3px}
@@ -150,6 +154,8 @@ body.carded :is(#jobs,#jstrip){display:none!important}
 <div>
   <h1>Oslo<br>Simulator</h1>
   <p>The real Oslo, with its streets, hills and buildings. Walk, cycle, drive or take the tram wherever you like.</p>
+  <form id="nameForm" autocomplete="off"><label for="who">Your name</label><div><input id="who" maxlength="20" placeholder="Type your name to begin" list="names" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"><datalist id="names"></datalist><button class="sec" type="submit">OK</button><button class="sec" type="button" id="nameNo">Cancel</button></div><p id="nameMsg" role="alert"></p><p class="note">Shown beside your best results. A new name starts its own results.</p></form>
+  <p id="nameIs" style="display:none">Playing as <b id="nameNow"></b><button type="button" id="nameEdit">Change player</button></p>
   <div class="cta"><button id="go" disabled><span>Loading the city</span><i></i></button></div>
   <h2 class="gh">Play a game</h2>
   <div class="games">
@@ -161,7 +167,7 @@ body.carded :is(#jobs,#jstrip){display:none!important}
   <div class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>move</span><span><kbd>Shift</kbd>sprint</span><span><kbd>Space</kbd>brake</span><span><kbd>E</kbd>take bike, scooter or car</span><span><kbd>R</kbd>ride from a stop</span><span><kbd>M</kbd>map and waypoints</span></div>
 </div>
 <div id="panel">
-  <div class="head"><b></b><span>Leg</span><i></i><em>Your best</em><em>Record</em></div>
+  <div class="head"><b></b><span>Leg</span><i></i><em id="hBest">Best</em><em>Record</em></div>
   <div id="legs"></div>
   <div class="tot"><span>All ten, total</span><em id="totMine">–</em><em id="totRec">–</em></div>
   <div id="board"></div>

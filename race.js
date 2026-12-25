@@ -6,7 +6,18 @@ const VIA=['On foot','Bike','E-scooter','Car','Public transport'],RIVAL=[['Cycli
 const S={mode:'menu',full:false,leg:0,clock:0,pen:0,lost:0,tries:0,times:[],via:[],trace:[],cd:0,riv:[],used:new Set(),live:null,over:0,cool:0,wp:[],wi:0,hurtT:0};
 // times from before these rules stay in storage but are not compared
 let mem={best:[],tot:0,run:null,wp:{}};try{mem={...mem,...JSON.parse(localStorage.getItem('oslo-race-3')||'{}')}}catch(e){}
-const keep=()=>{try{localStorage.setItem('oslo-race-3',JSON.stringify(mem))}catch(e){}};
+// players by the name they type: each name has its own best times on this device. The one playing now sits directly in mem
+const nameOf=v=>typeof v==='string'?[...v.normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu,' ').replace(/\s+/g,' ').trim()].slice(0,20).join('').trim():'',okName=n=>/[\p{L}\p{N}]/u.test(n),keyOf=n=>'p_'+n.toLowerCase();
+if(!mem.P||typeof mem.P!=='object')mem.P={};mem.me=nameOf(mem.me);if(!okName(mem.me))mem.me='';
+const mine=()=>({n:mem.me,best:mem.best,tot:mem.tot,run:mem.run,courier:mem.courier});
+const keep=()=>{if(mem.me)mem.P[keyOf(mem.me)]=mine();try{localStorage.setItem('oslo-race-3',JSON.stringify(mem))}catch(e){}};
+const ghostKey=(i,k=keyOf(mem.me))=>'oslo-ghost3-'+i+(k===mem.first?'':'-'+k);
+function setName(v){
+  const n=nameOf(v);if(!okName(n))return false;const k=keyOf(n);
+  if(mem.me){keep();const o=keyOf(mem.me),q=mem.P[o];if(o!==k&&!q.best.some(Boolean)&&!q.tot&&!q.run&&!q.courier?.best&&o!==mem.first)delete mem.P[o]}
+  // times from before there were names go to the first name typed here
+  else if(!mem.first){mem.first=k;if(!mem.P[k])mem.P[k]=mine()}
+  const q=mem.P[k]||{};mem.me=okName(nameOf(q.n))?nameOf(q.n):n;mem.best=Array.isArray(q.best)?q.best:[];mem.tot=q.tot||0;mem.run=q.run||null;mem.courier=q.courier;keep();Net.pull();menu();return true}
 const mode=()=>pl.ride?4:pl.tun?5:!pl.car?0:pl.car.ty===8?1:pl.car.ty===9?2:3;
 const away=()=>{const g=LEG[S.leg].e;return Math.hypot(g[0]-pl.x,g[1]-pl.y)};
 hooks.racing=()=>/^(run|count|brief|done|hurt|cbrief|ccount|courier|cdone)$/.test(S.mode);
@@ -17,20 +28,34 @@ hooks.exit=()=>S.wp[S.wi]||null;
 const Net={db:null,user:null,room:null,id:null,times:new Map(),names:{},peers:[],raw:{},seen:new Set(),t:0,ok:false,
   async init(){
     const use=n=>Promise.resolve(self.claude?.use?.(n)).catch(()=>null);
-    use('user').then(async u=>{this.user=u;if(u){this.id=await u.id().catch(()=>null);this.write=await u.can('data.write').catch(()=>null);this.paint()}});
-    use('db').then(d=>{this.db=d;if(!d){this.paint();return}d.collection('times').onSnapshot(s=>{this.ok=true;this.times.clear();for(const q of s.docs){const raw=q.data()||{},v=raw.v3||{},ok=t=>typeof t==='number'&&isFinite(t)&&t>15&&t<36000?t:0;this.raw[q.id]=raw;this.times.set(q.id,{l:LEG.map((_,i)=>ok(v.l?.[i])),m:LEG.map((_,i)=>String(v.m?.[i]??'').slice(0,40)),tot:ok(v.tot),kr:typeof raw.courier?.best==='number'&&raw.courier.best>0&&raw.courier.best<20000?Math.round(raw.courier.best):0})}this.who([...this.times.keys()])},()=>{this.ok=false;this.paint()})});
-    use('room').then(r=>{this.room=r;if(!r)return;r.onPeers(c=>{this.peers=c.peers.filter(p=>!p.sameTab&&p.kind==='viewer');this.who(this.peers.map(p=>p.by).filter(Boolean));for(const p of c.joined)if(p.presence?.go?.id)this.seen.add(p.presence.go.id);for(const p of c.updated){const g=p.presence?.go;if(!p.sameTab&&g&&typeof g.id==='string'&&!this.seen.has(g.id)){this.seen.add(g.id);invite(g.id,this.name(p.by))}}this.online()},()=>{this.peers=[];this.online()})})},
+    use('user').then(async u=>{this.user=u;if(u){this.id=await u.id().catch(()=>null);this.write=await u.can('data.write').catch(()=>null);this.paint();this.pull()}});
+    use('db').then(d=>{this.db=d;if(!d){this.paint();return}d.collection('times').onSnapshot(s=>{this.ok=true;this.times.clear();this.raw={};for(const q of s.docs){const raw=q.data()||{};this.raw[q.id]=raw;this.times.set(q.id,this.list(raw))}this.live=!s.metadata?.fromCache;this.who([...this.times.keys()]);this.pull()},()=>{this.ok=false;this.paint()})});
+    use('room').then(r=>{this.room=r;if(!r)return;r.onPeers(c=>{this.peers=c.peers.filter(p=>!p.sameTab&&p.kind==='viewer');this.who(this.peers.map(p=>p.by).filter(Boolean));for(const p of c.joined)if(p.presence?.go?.id)this.seen.add(p.presence.go.id);for(const p of c.updated){const g=p.presence?.go;if(!p.sameTab&&g&&typeof g.id==='string'&&!this.seen.has(g.id)){this.seen.add(g.id);invite(g.id,this.peer(p))}}this.online()},()=>{this.peers=[];this.online()})})},
+  // the named players in one account's record; times from before there were names have an empty name
+  list(raw){const ok=t=>typeof t==='number'&&isFinite(t)&&t>15&&t<36000?t:0,kr=v=>typeof v==='number'&&v>0&&v<20000?Math.round(v):0,one=(n,v,c)=>({n,l:LEG.map((_,i)=>ok(v?.l?.[i])),m:LEG.map((_,i)=>String(v?.m?.[i]??'').slice(0,40)),tot:ok(v?.tot),kr:kr(c)});
+    if(Array.isArray(raw.p)){const seen=new Set();return raw.p.slice(0,40).map(v=>one(nameOf(v?.n),v,v?.kr)).filter(v=>okName(v.n)&&!seen.has(keyOf(v.n))&&seen.add(keyOf(v.n)))}
+    return raw.v3||raw.courier?[one('',raw.v3,raw.courier?.best)]:[]},
+  // everyone on the board: shared players, and those who have played on this device
+  all(){const A=[],me=mem.me?keyOf(mem.me):'';for(const[id,L]of this.times)for(const v of L)A.push({...v,id,k:keyOf(v.n),n:v.n||this.names[id]||'Another player',me:id===this.id&&!!v.n&&keyOf(v.n)===me});
+    for(const k in mem.P){const q=mem.P[k],l=LEG.map((_,i)=>q.best?.[i]?.t||0),m=LEG.map((_,i)=>q.best?.[i]?.m||''),o=this.id&&A.find(v=>v.id===this.id&&v.k===k);if(o){o.l=o.l.map((t,i)=>{if(l[i]&&(!t||l[i]<t)){o.m[i]=m[i];return l[i]}return t});if(q.tot&&(!o.tot||q.tot<o.tot))o.tot=q.tot;o.kr=Math.max(o.kr,q.courier?.best||0)}else A.push({n:q.n,l,m,tot:q.tot||0,kr:q.courier?.best||0,id:'',k,me:k===me})}return A},
+  // brings the player's own times from other devices here, and sends what is new
+  pull(){if(!this.db||!this.id||!this.live||!mem.me)return;const L=this.times.get(this.id)||[],k=keyOf(mem.me),named=Array.isArray(this.raw[this.id]?.p),v=named?L.find(v=>keyOf(v.n)===k):L[0];
+    if(v){v.l.forEach((t,i)=>{if(t&&(!mem.best[i]?.t||t<mem.best[i].t))mem.best[i]={t,m:v.m[i]}});if(v.tot&&(!mem.tot||v.tot<mem.tot))mem.tot=v.tot;if(v.kr>(mem.courier?.best||0))mem.courier={n:0,d:0,...mem.courier,best:v.kr};keep()}
+    this.save();menu()},
   async who(ids){if(this.user&&ids.length){const p=await this.user.profiles([...new Set(ids)]).catch(()=>null);if(p)for(const k in p)this.names[k]=p[k].name||''}this.paint()},
+  peer(p){const n=nameOf(p.presence?.nm);return okName(n)?n:this.name(p.by)},
   name(id){return(id&&this.names[id])||'Another player'},
-  record(i){let b=null;for(const[id,v]of this.times){const t=i<0?v.tot:v.l[i];if(t&&(!b||t<b.t))b={t,id,m:i<0?'':v.m[i]}}return b},
-  top(i,n=5){return[...this.times].map(([id,v])=>({id,t:i<0?v.tot:v.l[i]})).filter(v=>v.t).sort((a,b)=>a.t-b.t).slice(0,n)},
-  async save(){if(!this.db||!this.id||this.write===false)return;const old=this.times.get(this.id),l=LEG.map((_,i)=>{const a=mem.best[i]?.t||0,b=old?.l[i]||0;return a&&b?Math.min(a,b):a||b}),m=LEG.map((_,i)=>mem.best[i]&&(!old?.l[i]||mem.best[i].t<=old.l[i])?mem.best[i].m:old?.m[i]||''),tot=mem.tot&&old?.tot?Math.min(mem.tot,old.tot):mem.tot||old?.tot||0;
-    try{await this.db.doc('times/'+this.id).set({...(this.raw[this.id]||{}),v3:{l,m,tot,at:Date.now()}})}catch(e){console.warn('times not shared',e.code);this.write=false;this.paint()}},
-  shifts(){return[...this.times].filter(([,v])=>v.kr).map(([id,v])=>({id,t:v.kr})).sort((a,b)=>b.t-a.t).slice(0,5)},
-  async saveShift(){if(!this.db||!this.id||this.write===false)return;try{await this.db.doc('times/'+this.id).set({...(this.raw[this.id]||{}),courier:{best:Math.max(mem.courier.best,this.times.get(this.id)?.kr||0),at:Date.now()}})}catch(e){console.warn('shift not shared',e.code);this.write=false;this.paint()}},
-  async saveGhost(i,t,p){if(!this.db||!this.id||this.write===false)return;try{await this.db.doc('ghosts/'+this.id+'/legs/r3-'+(i+1)).set({t,p})}catch(e){console.warn('ghost not shared',e.code)}},
-  async ghost(i){const r=this.record(i);if(!r||r.id===this.id||!this.db)return null;try{const s=await this.db.doc('ghosts/'+r.id+'/legs/r3-'+(i+1)).get(),v=s.exists&&s.data();if(!v||!Array.isArray(v.p)||v.p.length>40000||!v.p.every(n=>typeof n==='number'&&isFinite(n)))return null;return{n:this.name(r.id)+' (record)',c:'#ffd23c',t:r.t,p:v.p}}catch(e){return null}},
-  send(dt){this.t-=dt;if(this.t>0||!this.room||!st.playing)return;this.t=.1;this.room.presence({x:Math.round(pl.x*10)/10,y:Math.round(pl.y*10)/10,z:Math.round((pl.z-(pl.wet?pl.wet.d:0))*10)/10,a:Math.round(pl.a*100)/100,m:mode(),ty:pl.car?pl.car.ty:0,l:hooks.racing()&&!Co.active()?S.leg+1:0,c:Math.round(S.clock),n:S.times.length,tot:Math.round(sum(S.times)+S.lost+(S.mode==='run'?S.clock+S.pen:0)),r:S.live||null}).catch(()=>{})},
+  record(i){let b=null;for(const v of this.all()){const t=i<0?v.tot:v.l[i];if(t&&(!b||t<b.t||t===b.t&&v.me))b={t,id:v.id,k:v.k,n:v.n,me:v.me,m:i<0?'':v.m[i]}}return b},
+  top(i,n=5){return this.all().map(v=>({...v,t:i<0?v.tot:v.l[i]})).filter(v=>v.t).sort((a,b)=>a.t-b.t).slice(0,n)},
+  shifts(){return this.all().filter(v=>v.kr).map(v=>({...v,t:v.kr})).sort((a,b)=>b.t-a.t).slice(0,5)},
+  async save(){if(!this.db||!this.id||!this.live||this.write===false)return;const raw=this.raw[this.id]||{},had=Array.isArray(raw.p),L=had?this.list(raw):[],p=new Map(L.map(v=>[keyOf(v.n),v]));
+    for(const k in mem.P){const q=mem.P[k],o=p.get(k),l=LEG.map((_,i)=>{const a=q.best?.[i]?.t||0,b=o?.l[i]||0;return a&&b?Math.min(a,b):a||b}),m=LEG.map((_,i)=>q.best?.[i]&&(!o?.l[i]||q.best[i].t<=o.l[i])?q.best[i].m||'':o?.m[i]||''),tot=q.tot&&o?.tot?Math.min(q.tot,o.tot):q.tot||o?.tot||0,kr=Math.max(o?.kr||0,q.courier?.best||0);if(tot||kr||l.some(Boolean))p.set(k,{n:o?.n||q.n,l,m,tot,kr})}
+    const out=[...p.values()].slice(0,40),s=JSON.stringify(out);if(!out.length||s===JSON.stringify(L)||s===this.sent)return;this.sent=s;
+    try{await this.db.doc('times/'+this.id).set({...raw,p:out,at:Date.now()})}catch(e){console.warn('times not shared',e.code);this.sent='';this.write=false;this.paint()}},
+  saveShift(){return this.save()},
+  async saveGhost(i,t,p){if(!this.db||!this.id||this.write===false||this.all().some(v=>v.id===this.id&&!v.me&&v.l[i]&&v.l[i]<t))return;try{await this.db.doc('ghosts/'+this.id+'/legs/r3-'+(i+1)).set({t,p})}catch(e){console.warn('ghost not shared',e.code)}},
+  async ghost(i){const r=this.record(i);if(!r||r.me)return null;if(mem.P[r.k]&&(!r.id||r.id===this.id))try{const o=JSON.parse(localStorage.getItem(ghostKey(i,r.k))||'null');if(o&&Math.abs(o.t-r.t)<.05)return{n:r.n+' (record)',c:'#ffd23c',t:r.t,p:o.p}}catch(e){}if(!this.db||!r.id)return null;try{const s=await this.db.doc('ghosts/'+r.id+'/legs/r3-'+(i+1)).get(),v=s.exists&&s.data();if(!v||!Array.isArray(v.p)||v.p.length>40000||!v.p.every(n=>typeof n==='number'&&isFinite(n)))return null;if(Math.abs(v.t-r.t)>.05)return null;return{n:r.n+' (record)',c:'#ffd23c',t:r.t,p:v.p}}catch(e){return null}},
+  send(dt){this.t-=dt;if(this.t>0||!this.room||!st.playing)return;this.t=.1;this.room.presence({nm:mem.me,x:Math.round(pl.x*10)/10,y:Math.round(pl.y*10)/10,z:Math.round((pl.z-(pl.wet?pl.wet.d:0))*10)/10,a:Math.round(pl.a*100)/100,m:mode(),ty:pl.car?pl.car.ty:0,l:hooks.racing()&&!Co.active()?S.leg+1:0,c:Math.round(S.clock),n:S.times.length,tot:Math.round(sum(S.times)+S.lost+(S.mode==='run'?S.clock+S.pen:0)),r:S.live||null}).catch(()=>{})},
   paint(){menu()},
   online(){const n=new Set(this.peers.map(p=>p.by||p.peer)).size;$('online').textContent=n?n+(n===1?' other player is':' other players are')+' in the city now':this.room?'No other players are here right now':'';$('bLive').style.display=n?'':'none'}};
 const sum=a=>a.reduce((x,y)=>x+y,0);
@@ -39,14 +64,23 @@ const sum=a=>a.reduce((x,y)=>x+y,0);
 let tab=-1;
 function menu(){
   const T=$('legs');T.textContent='';
-  LEG.forEach((g,i)=>{const b=el('button','row'),rec=Net.record(i),mine=mem.best[i];b.append(el('b','',i+1),el('span','',cap(g.a)+' to '+g.b),el('i','',g.km.toFixed(1)+' km'),el('em',mine&&rec&&mine.t<=rec.t+.05?'top':'',fmt(mine?.t)),el('em','rec',fmt(rec?.t)));b.disabled=!st.ready;b.title='Race this leg on its own';b.onclick=()=>{S.full=false;S.live=null;brief(i)};T.append(b)});
-  const r=Net.record(-1);$('totMine').textContent=fmt(mem.tot);$('totRec').textContent=fmt(r?.t);
+  LEG.forEach((g,i)=>{const b=el('button','row'),rec=Net.record(i),mine=mem.best[i];b.append(el('b','',i+1),el('span','',cap(g.a)+' to '+g.b),el('i','',g.km.toFixed(1)+' km'),el('em',mine&&rec&&mine.t<=rec.t+.05?'top':'',fmt(mine?.t)),(()=>{const e=el('em','rec',fmt(rec?.t));if(rec)e.append(el('small','',rec.n));return e})());b.disabled=!st.ready;b.title='Race this leg on its own';b.onclick=()=>{S.full=false;S.live=null;brief(i)};T.append(b)});
+  const r=Net.record(-1);$('totMine').textContent=fmt(mem.tot);$('totRec').textContent=fmt(r?.t);if(r)$('totRec').append(el('small','',r.n));$('hBest').textContent=mem.me||'Best';
   const L=$('board');L.textContent='';const top=Net.top(-1);
-  if(top.length){L.append(el('h3','','Fastest over all ten'));top.forEach((v,i)=>{const d=el('div','who');d.append(el('b','',i+1),el('span','',v.id===Net.id?'You':Net.name(v.id)),el('em','',fmt(v.t)));L.append(d)})}
-  const q=Net.shifts();if(q.length||mem.courier?.best){L.append(el('h3','','Best courier shifts'));(q.length?q:[{id:Net.id,t:mem.courier.best}]).forEach((v,i)=>{const d=el('div','who');d.append(el('b','',i+1),el('span','',v.id===Net.id?'You':Net.name(v.id)),el('em','',v.t+' kr'));L.append(d)})}
-  $('share').textContent=!Net.db?'Times are saved in this browser.':Net.write===false?'You can see the shared times. To post your own, ask the owner for edit access.':'Your best times are shared with everyone who can open this page.';
+  if(top.length){L.append(el('h3','','Fastest over all ten'));top.forEach((v,i)=>{const d=el('div','who');if(v.me)d.className='who me';d.append(el('b','',i+1),el('span','',v.n),el('em','',fmt(v.t)));L.append(d)})}
+  const q=Net.shifts();if(q.length){L.append(el('h3','','Best courier shifts'));q.forEach((v,i)=>{const d=el('div','who');if(v.me)d.className='who me';d.append(el('b','',i+1),el('span','',v.n),el('em','',v.t+' kr'));L.append(d)})}
+  $('share').textContent=!Net.db?'Names and results are saved in this browser.':Net.write===false?'You can see the shared times. To post your own, ask the owner for edit access.':'Names and results are shared with everyone who can open this page.';
   const run=mem.run;$('bResume').style.display=run?'':'none';if(run)$('bResume').textContent='Continue race from leg '+(run.i+1);
 }
+// a name comes first: every way into the city from the menu asks for it
+let asking=!mem.me;const who=$('who');
+function paintName(){$('nameForm').style.display=asking?'':'none';$('nameIs').style.display=asking?'none':'';$('nameNow').textContent=mem.me;$('nameNo').style.display=asking&&mem.me?'':'none';const D=$('names');D.textContent='';for(const k in mem.P){const o=el('option');o.value=mem.P[k].n;D.append(o)}}
+function useName(){if(!setName(who.value)){$('nameMsg').textContent=who.value.trim()?'Use at least one letter or number.':'Type your name to begin.';$('nameForm').classList.add('bad');who.focus();$('nameForm').scrollIntoView({block:'center'});return false}asking=false;$('nameMsg').textContent='';$('nameForm').classList.remove('bad');who.blur();paintName();return true}
+const named=()=>!asking&&!!mem.me||useName();
+$('nameForm').onsubmit=e=>{e.preventDefault();useName()};who.oninput=()=>{$('nameMsg').textContent='';$('nameForm').classList.remove('bad')};
+$('nameEdit').onclick=()=>{asking=true;who.value='';paintName();who.focus()};$('nameNo').onclick=()=>{asking=false;$('nameMsg').textContent='';$('nameForm').classList.remove('bad');paintName()};
+for(const n of['start','invite'])$(n).addEventListener('click',e=>{const b=e.target.closest('#go,#bRace,#bCour,#bResume,#bLive,#bJoin,.row');if(b&&!b.disabled&&!named()){e.stopImmediatePropagation();e.preventDefault()}},true);
+paintName();
 function toMenu(){S.mode='menu';Co.stop();pl.only=false;S.live=null;st.playing=false;st.hold=false;pl.hurt=pl.wet=null;pl.down=0;pl.wait=pl.ride=null;pl.busy=0;panel(null);card(null);$('start').classList.remove('off');document.body.classList.remove('play','race');$('touch').classList.remove('on');menu()}
 const enter=()=>{O.begin();pl.only=S.mode[0]==='c'&&S.mode!=='count'};
 $('bRace').onclick=()=>{$('bRace').blur();S.full=true;S.live=null;S.times=[];S.via=[];mem.run=null;keep();brief(0)};
@@ -55,7 +89,7 @@ $('go').onclick=()=>{if(!st.ready)return;$('go').blur();S.mode='free';enter();do
 $('bMenu').onclick=e=>{e.currentTarget.blur();toMenu()};
 hooks.ready=()=>{for(const b of['bCour','bRace','bResume','bLive'])$(b).disabled=false;menu()};
 hooks.free=()=>{S.mode='free';S.wp=[];S.wi=0;st.hold=false;card(null);document.body.classList.remove('race')};
-$('bLive').onclick=()=>{const id=Math.random().toString(36).slice(2,10);Net.seen.add(id);Net.room.presence({go:{id,t:Date.now()}}).catch(()=>{});setTimeout(()=>Net.room?.presence({go:null}).catch(()=>{}),66000);joinLive(id,LOBBY)};
+$('bLive').onclick=()=>{const id=Math.random().toString(36).slice(2,10);Net.seen.add(id);Net.room.presence({nm:mem.me,go:{id,t:Date.now()}}).catch(()=>{});setTimeout(()=>Net.room?.presence({go:null}).catch(()=>{}),66000);joinLive(id,LOBBY)};
 function joinLive(id,left){S.full=true;S.times=[];S.via=[];S.live=id;$('invite').style.display='none';brief(0,left)}
 const LOBBY=60,BETWEEN=45;function invite(id,n){if(S.mode==='run'&&S.live)return;const b=$('invite');b.style.display='flex';b.firstChild.textContent=n+' is starting a live race';const t0=performance.now(),k=setInterval(()=>{const l=LOBBY-8-(performance.now()-t0)/1000;$('bJoin').textContent='Join ('+Math.ceil(l)+')';if(l<=0||b.style.display==='none'){clearInterval(k);b.style.display='none'}},250);$('bJoin').onclick=()=>{clearInterval(k);if(st.ready)joinLive(id,Math.max(8,LOBBY-(performance.now()-t0)/1000))};$('bSkip').onclick=()=>b.style.display='none'}
 
@@ -66,7 +100,7 @@ function brief(i,left=0){
   const g=LEG[i];S.mode='brief';S.tries=0;S.leg=i;S.lost=0;S.wp=(mem.wp[i]||[]).map(p=>p.slice());enter();document.body.classList.add('race');place(i);
   card(c=>{
     c.append(el('p','over',S.full?'Leg '+(i+1)+' of 10':'Leg '+(i+1)+', single race'),el('h2','',cap(g.a)+' to '+g.b));
-    const rec=Net.record(i),m=mem.best[i];c.append(el('p','',[g.km.toFixed(1)+' km',m?'your best '+fmt(m.t):'',rec?'record '+fmt(rec.t)+' by '+(rec.id===Net.id?'you':Net.name(rec.id)):''].filter(Boolean).join(' · ')));
+    const rec=Net.record(i),m=mem.best[i];c.append(el('p','',[g.km.toFixed(1)+' km',m?'your best '+fmt(m.t):'',rec?'record '+fmt(rec.t)+' by '+(rec.me?'you':rec.n):''].filter(Boolean).join(' · ')));
     c.append(el('p','rules','You start on foot: find a bike, scooter, car or stop on the way. Set your own waypoints on the map, because nothing else will show you the route. Crash or fall, and the leg starts again.'),el('p','dim','For comparison: about '+fmt(g.est.bike,0)+' by bike'+(g.ride.length?', ':' or ')+fmt(g.est.car,0)+' by car'+(g.ride.length?' or '+fmt(g.est.pt,0)+' by public transport.':'.')));
     const w=el('p','ask','');c.append(w);const B=el('div','btns'),mk=(x,f,k)=>{const b=el('button','sec'),t=el('span','',x);b.append(el('kbd','',k),t);b.onclick=f;B.append(b);return b},pb=mk('',()=>O.act.map(true),'M'),go=mk('Start leg',()=>count(),'Enter');c.append(B);
     S.paint=()=>{const n=S.wp.length;pb.lastChild.textContent=n?'Change route on the map':'Plan route on the map';pb.className=n?'sec':'pri';go.className=n?'pri':'sec';w.textContent=(left?'Everyone starts in '+Math.ceil(Math.max(0,auto))+' s. ':'')+(n?n+(n===1?' waypoint':' waypoints')+' set.':'No waypoints set.')};
@@ -80,7 +114,7 @@ function place(i){
   pl.reset();Object.assign(pl,{x:g.s[0],y:g.s[1],z:0,road:null,puff:1});pl.a=Math.PI/2;city.clear();O.restock();bus.t=0;bus.D.clear();bus.N.clear();
   Net.ghost(i).then(v=>{if(v&&S.leg===i&&S.mode!=='menu'&&!S.riv.some(r=>r.c===v.c))S.riv.push(v)});
   g.riv.forEach(([t,p],i)=>{const k=RIVAL[i][3]||1;S.riv.push({n:RIVAL[i][0],c:RIVAL[i][1],t:t*k,p,k})});
-  try{const o=JSON.parse(localStorage.getItem('oslo-ghost3-'+i)||'null');if(o)S.riv.push({n:'Your best',c:'#c9a2ff',t:o.t,p:o.p})}catch(e){}
+  try{const o=JSON.parse(localStorage.getItem(ghostKey(i))||'null');if(o)S.riv.push({n:'Your best',c:'#c9a2ff',t:o.t,p:o.p})}catch(e){}
 }
 function count(){card(null);S.mode='count';S.cd=3.2;S.trace=[];bus.t=0}
 // hurt: the leg has to be run again from its start
@@ -96,14 +130,14 @@ function finish(){
   const i=S.leg,t=Math.round((S.clock+S.pen)*10)/10,old=mem.best[i]?.t||0,rec=Net.record(i);S.mode='done';st.hold=true;panel(null);pl.vx=pl.vy=0;
   S.trace.push(Math.round(pl.x*10),Math.round(pl.y*10),Math.round(pl.z*10),mode());S.used.add(mode()===5?3:mode());const via=[...S.used].filter(m=>m||S.used.size===1).map(m=>VIA[m]).join(' + ');
   S.times[i-(S.full?0:i)]=t+S.lost;if(S.full)S.via[i]=via;
-  const best=!old||t<old;if(best){mem.best[i]={t,m:via};try{localStorage.setItem('oslo-ghost3-'+i,JSON.stringify({t,p:S.trace}))}catch(e){}}
+  const best=!old||t<old;if(best){mem.best[i]={t,m:via};try{localStorage.setItem(ghostKey(i),JSON.stringify({t,p:S.trace}))}catch(e){}}
   const last=S.full&&i===LEG.length-1,tot=S.full?sum(S.times):0,oldT=mem.tot;let bestT=false;if(last){bestT=!oldT||tot<oldT;if(bestT)mem.tot=tot;mem.run=null}else if(S.full&&!S.live)mem.run={i:i+1,times:S.times.slice(),via:S.via.slice()};keep();
   if(best||bestT){Net.save();if(best)Net.saveGhost(i,t,S.trace)}
-  const list=[{n:'You',t,c:'#fff',me:true},...S.riv.map(r=>({n:r.n,t:r.t,c:r.c}))].sort((a,b)=>a.t-b.t),place=list.findIndex(v=>v.me)+1;
+  const list=[{n:mem.me||'You',t,c:'#fff',me:true},...S.riv.map(r=>({n:r.n,t:r.t,c:r.c}))].sort((a,b)=>a.t-b.t),place=list.findIndex(v=>v.me)+1;
   card(c=>{
     c.append(el('p','over',last?'All ten legs complete':'Leg '+(i+1)+' complete'),el('h2','',last?fmt(tot)+' in total':fmt(t)));
     const d=!old?'Your first finish on this leg.':best?fmt(old-t)+' faster than your best.':fmt(t-old)+' behind your best.';
-    c.append(el('p','',(last?'Final leg '+fmt(t)+'. '+(bestT?(oldT?'New personal best, by '+fmt(oldT-tot)+'.':'Your first full race.'):'Your best total is '+fmt(mem.tot)+'.'):(!rec||t<rec.t?(Net.db&&Net.id?'New record! ':''):'')+d+' '+via+'.')+(S.pen?' Includes '+S.pen+' s of speeding fines.':'')+(S.tries?' '+S.tries+(S.tries===1?' restart':' restarts')+(S.lost?', '+fmt(S.lost)+' lost.':'.'):'')));
+    c.append(el('p','',(last?'Final leg '+fmt(t)+'. '+(bestT?(oldT?'New personal best, by '+fmt(oldT-tot)+'.':'Your first full race.'):'Your best total is '+fmt(mem.tot)+'.'):(!rec||t<rec.t?(rec?'New record! ':''):'')+d+' '+via+'.')+(S.pen?' Includes '+S.pen+' s of speeding fines.':'')+(S.tries?' '+S.tries+(S.tries===1?' restart':' restarts')+(S.lost?', '+fmt(S.lost)+' lost.':'.'):'')));
     const L=el('div','res');list.forEach((v,q)=>{const r=el('div',v.me?'who me':'who');const n=el('span','',v.n);n.style.setProperty('--c',v.c);n.className='dot';r.append(el('b','',q+1),n,el('em','',fmt(v.t)));L.append(r)});c.append(L);
     if(S.full&&!last)c.append(el('p','ask','Total after '+(i+1)+(i?' legs: ':' leg: ')+fmt(tot)));
     if(last){const w=el('div','res');S.times.forEach((x,q)=>{const r=el('div','who');r.append(el('b','',q+1),el('span','',LEG[q].b),el('em','',fmt(x)));w.append(r)});c.append(w)}
@@ -191,7 +225,7 @@ hooks.frame=({add,who,beams,li,see})=>{
     if(p.m!==4&&p.m!==5&&!pl.tun&&see(p.x,p.y)){if(p.m===3){add(0,p.x,p.y,p.z,p.a,c,0,0,0,1);beams(p.x,p.y,p.a,0,0)}else who(p.m,p.x,p.y,p.z,p.a,c,S.clock*(p.m?9:12),c,0,1)}
     tag('r'+r.n,r.n,p.x,p.y,3,'who',r.c)}
   for(const p of Net.peers){const v=p.presence||{};if(![v.x,v.y,v.a].every(Number.isFinite))continue;let s=smooth.get(p.peer);if(!s||Math.hypot(s.x-v.x,s.y-v.y)>60){s={x:v.x,y:v.y,a:v.a,z:0};smooth.set(p.peer,s)}s.x+=(v.x-s.x)*.18;s.y+=(v.y-s.y)*.18;s.z+=((+v.z||0)-s.z)*.18;s.a+=wrap(v.a-s.a)*.2;s.ph=(s.ph||0)+.2;
-    const hue=['#ff9de0','#8cf2d0','#ffb347','#9db8ff','#e6ff7a'][[...p.peer].reduce((a,c)=>a+c.charCodeAt(0),0)%5],c=col(hue);if(v.m!==4&&v.m!==5&&see(s.x,s.y)){if(v.m===3)add(clamp(v.ty|0,0,7),s.x,s.y,s.z,s.a,c,0,0,0,1);else who(clamp(v.m|0,0,2),s.x,s.y,s.z,s.a,c,s.ph,c,0,1)}tag('p'+p.peer,Net.name(p.by),s.x,s.y,3,'who live',hue)}
+    const hue=['#ff9de0','#8cf2d0','#ffb347','#9db8ff','#e6ff7a'][[...p.peer].reduce((a,c)=>a+c.charCodeAt(0),0)%5],c=col(hue);if(v.m!==4&&v.m!==5&&see(s.x,s.y)){if(v.m===3)add(clamp(v.ty|0,0,7),s.x,s.y,s.z,s.a,c,0,0,0,1);else who(clamp(v.m|0,0,2),s.x,s.y,s.z,s.a,c,s.ph,c,0,1)}tag('p'+p.peer,Net.peer(p),s.x,s.y,3,'who live',hue)}
   if(st.playing&&H<430&&!(pl.ride&&pl.under)){
     for(const c of city.svc){const m=c.mods[0];if(!m.tun)tag('v'+c.l.i+':'+c.k,c.l.r,m.x,m.y,4,'veh',c.l.M.c)}
     if((signT-=.016)<0){signT=.6;signs=bus.signs(cam.x,cam.y,Math.min(cam.r+20,260)).slice(0,14);docks=bus.bikes.filter(b=>Math.hypot(b[0]-cam.x,b[1]-cam.y)<Math.min(cam.r+20,240)).slice(0,6)}
@@ -204,8 +238,8 @@ hooks.hud=()=>{
   const run=S.mode==='run'||S.mode==='count';$('rh').style.display=run?'':'none';$('rank').style.display=run?'':'none';
   Co.hud();
   if(run){const g=LEG[S.leg],b=mem.best[S.leg]?.t;$('rhLeg').textContent=(S.full?'Leg '+(S.leg+1)+' of 10':'Leg '+(S.leg+1))+' to '+g.b;$('rhT').textContent=fmt(S.clock+S.pen)==='–'?'0:00.0':fmt(S.clock+S.pen);$('rhS').textContent=[S.full?'total '+fmt(sum(S.times)+S.lost+S.clock+S.pen):'',b?'best '+fmt(b):'',S.pen?'fines +'+S.pen+' s':'',S.tries?'try '+(S.tries+1):''].filter(Boolean).join(' · ');
-    const L=[{n:'You',c:'#fff',d:away(),me:1},...S.riv.map(r=>S.clock>=r.t?{n:r.n,c:r.c,d:-1e6+r.t,t:r.t}:{n:r.n,c:r.c,d:r.x===undefined?1e9:Math.hypot(g.e[0]-r.x,g.e[1]-r.y)})];
-    if(S.live)for(const p of Net.peers)if(p.presence?.r===S.live)L.push({n:Net.name(p.by),c:'#fff',live:1,d:(+p.presence.n||0)>S.times.length?-2e6:p.presence.l===S.leg+1&&Number.isFinite(p.presence.x)?Math.hypot(g.e[0]-p.presence.x,g.e[1]-p.presence.y):1e8,tx:'total '+fmt(+p.presence.tot||0,0)});
+    const L=[{n:mem.me||'You',c:'#fff',d:away(),me:1},...S.riv.map(r=>S.clock>=r.t?{n:r.n,c:r.c,d:-1e6+r.t,t:r.t}:{n:r.n,c:r.c,d:r.x===undefined?1e9:Math.hypot(g.e[0]-r.x,g.e[1]-r.y)})];
+    if(S.live)for(const p of Net.peers)if(p.presence?.r===S.live)L.push({n:Net.peer(p),c:'#fff',live:1,d:(+p.presence.n||0)>S.times.length?-2e6:p.presence.l===S.leg+1&&Number.isFinite(p.presence.x)?Math.hypot(g.e[0]-p.presence.x,g.e[1]-p.presence.y):1e8,tx:'total '+fmt(+p.presence.tot||0,0)});
     L.sort((a,b)=>a.d-b.d);const R=$('rank');while(R.children.length>L.length)R.lastChild.remove();L.forEach((v,i)=>{let e=R.children[i];if(!e){e=el('div','who');e.append(el('b'),el('span','dot'),el('em'));R.append(e)}e.className=v.me?'who me':'who';e.children[0].textContent=i+1;e.children[1].textContent=v.n;e.children[1].style.setProperty('--c',v.c);e.children[2].textContent=v.tx||(v.t?fmt(v.t,0):'')})}
   // what can be done right here
   let h='';if(st.playing&&!st.hold&&!pl.wait&&!pl.ride&&!pan){const s=bus.here(pl.x,pl.y),slow=Math.hypot(pl.vx,pl.vy)<9;if(s.length&&slow&&!pl.only)h='R  '+[...new Set(s.map(q=>q[0].M.n))].join(' and ')+' at '+s[0][0].st[s[0][1]].n;else if(!pl.car){let b=4.2,n='';for(const c of city.idle){if(pl.only&&c.ty<8)continue;const d=Math.hypot(c.x-pl.x,c.y-pl.y)-(c.ty<8?1:0);if(d<b){b=d;n=c.ty===8?'Take a bike':c.ty===9?'Take the e-scooter':'Take the car'}}if(!pl.only)world.parked(pl.x,pl.y,5,(t,i,c)=>{const d=Math.hypot(c.x-pl.x,c.y-pl.y)-1;if(d<b){b=d;n='Take the car'}});if(n)h='E  '+n}else if(pl.free)h='Car-free area: slow going by car';$('pR').style.display=s.length&&!pl.only?'':'none'}else $('pR').style.display='none';
@@ -235,5 +269,5 @@ hooks.map=(c,X,Y,s,used)=>{
   // what the coloured dots mean
   const K=[['#1c62b5','City bikes',s>.14],['#12a35a','E-scooters',s>.3],...Object.values(MODE).map(m=>[m.c,m.n,!own])].filter(k=>k[2]);let y=innerHeight-22-K.length*21;c.fillStyle='rgba(14,18,24,.82)';c.beginPath();c.roundRect(14,y-4,132,K.length*21+14,7);c.fill();y+=14;for(const[f,t]of K){c.fillStyle=f;c.beginPath();c.arc(29,y,5.5,0,7);c.fill();c.fillStyle='#fff';c.fillText(t,43,y+1.5);y+=21}};
 const Co=Courier({O,S,el,card,fmt,km,cap,Net,mem,keep,tag,panel,enter,toMenu,pin});
-menu();Net.init();Net.online();self.OSLO_RACE={Co,S,Net,mem,brief,count,finish,restart,toMenu,openStops,pos,LEG};
+menu();Net.init();Net.online();self.OSLO_RACE={Co,S,Net,mem,setName,brief,count,finish,restart,toMenu,openStops,pos,LEG};
 }

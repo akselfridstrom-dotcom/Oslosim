@@ -108,7 +108,7 @@ const save=()=>{try{localStorage.setItem('oslo-simulator',JSON.stringify({light:
 const act={time(){st.light=(st.light+1)%3;ui();save()},snow(){st.snow=!st.snow;ui();save()},view(){st.tilt=!st.tilt;ui();save()},map(v){st.map=v??!st.map;$('map').classList.toggle('on',st.map);if(st.map){keys.clear();mapOpen()}else{mapDirty=false;hooks.mapClose?.()}},use(){if(hooks.use?.())return;const m=pl.toggle();if(m)say(m)}};
 const begin=()=>{if(!st.ready||st.playing)return;st.playing=true;$('start').classList.add('off');document.body.classList.add('play');if(matchMedia('(pointer:coarse)').matches)$('touch').classList.add('on')};
 $('bTime').onclick=e=>{act.time();e.currentTarget.blur()};$('bSnow').onclick=e=>{act.snow();e.currentTarget.blur()};$('bView').onclick=e=>{act.view();e.currentTarget.blur()};$('bMap').onclick=$('bMini').onclick=e=>{act.map(true);e.currentTarget.blur()};$('bClose').onclick=()=>act.map(false);
-addEventListener('keydown',e=>{
+addEventListener('keydown',e=>{if(e.target?.tagName==='INPUT')return;
   if(e.ctrlKey||e.metaKey||e.altKey||!pl)return;const k=e.code;
   if(st.playing&&/^(Arrow|Space)/.test(k))e.preventDefault();if(e.repeat)return;if(hooks.key?.(e))return;
   if(k==='Escape'){if(st.map)act.map(false);return}

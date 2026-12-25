@@ -20,7 +20,7 @@ To host it, serve this folder from any static web host. On GitHub Pages, choose 
 
 ## What needs a backend
 
-Best results are saved in the player's own browser. Shared records, ghosts of other players, player names and live races were built for Claude artifacts (`self.claude.use(...)` in `race.js`). Outside Claude they switch themselves off. To bring them back, replace that part, the `Net` object, with a database and a login of your own.
+Players type a name to begin. Each name's best results are saved in the player's own browser. Shared records, ghosts of other players, player names and live races were built for Claude artifacts (`self.claude.use(...)` in `race.js`). Outside Claude they switch themselves off. To bring them back, replace that part, the `Net` object, with a database and a login of your own.
 
 ## Files
 
