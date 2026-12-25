@@ -32,6 +32,7 @@ Players type a name to begin. Each name's best results are saved in the player's
 | `race.js`, `courier.js` | The rules of each game, and the menu |
 | `gfx.js`, `worker.js` | Drawing, and building the 3D shapes |
 | `common.js`, `earcut.js` | Data decoder, polygon triangulation |
+| `fonts/` | The Overpass typeface |
 | `data/` | The city, in tiles of 1 x 1 km, plus streets, transit and addresses |
 | `tools/extract/`, `tools/city/` | Scripts that made `data/` from the sources below |
 | `tools/tests/` | Automated play tests |
@@ -47,5 +48,6 @@ Metres east (x) and north (y) of 59.91 N, 10.75 E. The model covers x -7000 to 1
 - Map data: © OpenStreetMap contributors, [Open Database License (ODbL)](https://www.openstreetmap.org/copyright). The map data in `data/` is derived from OpenStreetMap and is made available under the ODbL.
 - Heights: ©Kartverket, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The height data has been processed for the game.
 - `earcut.js`: Mapbox, ISC licence, see `THIRD_PARTY.md`.
+- Typeface: Overpass, SIL Open Font License 1.1, see `fonts/OFL.txt`.
 
 The credit line at the bottom of the game must stay visible.
