@@ -118,7 +118,21 @@ function box(M,I,cx,cy,ux,uy,hl,hw,z0,z1,c,ct){
   for(let i=0;i<4;i++){const a=p[i],b=p[(i+1)%4],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1,N=nrm((b[1]-a[1])/l,-(b[0]-a[0])/l,0);quad(I,M.v(a[0],a[1],z0,0,0,0,1,N,c),M.v(b[0],b[1],z0,l,0,0,1,N,c),M.v(b[0],b[1],z1,l,z1-z0,0,1,N,c),M.v(a[0],a[1],z1,0,z1-z0,0,1,N,c))}
   quad(I,...p.map(q=>M.v(q[0],q[1],z1,q[0],q[1],0,1,UP,ct??c)));
 }
+// Houses that people have described themselves. The parts are given in the house's own axes and take the place of the measured shape
+let HOMES=[];
 const NE=new Map(),CP=new Map(); // streets at each junction, bike paths by tile
+const home=(o,ti,tj,ox,oy)=>{if(!HOMES.some(h=>h.t===ti+'_'+tj))return null;let x=0,y=0;const n=o.length/2;for(let i=0;i<n;i++){x+=o[i*2]/n;y+=o[i*2+1]/n}return HOMES.find(h=>h.t===ti+'_'+tj&&Math.hypot(h.c[0]-ox-x,h.c[1]-oy-y)<.6)||null};
+function custom(M,I,h,ox,oy){
+  const a=h.a*Math.PI/180,c=Math.cos(a),s=Math.sin(a),X=(u,v)=>h.o[0]-ox+u*c-v*s,Y=(u,v)=>h.o[1]-oy+u*s+v*c,col=h.pal.map(p=>[1,3,5].map(i=>parseInt(p.slice(i,i+2),16)));
+  const face=(q,k,m)=>{const e=[1,2].map(i=>q[i].map((v,j)=>v-q[0][j]));let n=[e[0][1]*e[1][2]-e[0][2]*e[1][1],e[0][2]*e[1][0]-e[0][0]*e[1][2],e[0][0]*e[1][1]-e[0][1]*e[1][0]];const l=Math.hypot(...n)||1;n=n.map(v=>v/l);
+    // texture runs along the level line of the face and up its slope
+    const g=Math.hypot(n[0],n[1]),t=g>.05?[-n[1]/g,n[0]/g]:[1,0],up=Math.max(.2,g),z0=q[0][2],N=nrm(n[0]*c-n[1]*s,n[0]*s+n[1]*c,n[2]),C=rgbm(...col[k],m),b=M.n;
+    for(const p of q){const u=p[0]*t[0]+p[1]*t[1],v=g>.05?(p[2]-z0)/up:-p[0]*t[1]+p[1]*t[0];M.v(X(p[0],p[1]),Y(p[0],p[1]),p[2],m===24?.8:u,m===24?.8:v+(m===21?.4:0),.5,0,N,C)}
+    for(let i=2;i<q.length;i++)I.push(b,b+i-1,b+i)};
+  for(const p of h.parts){const[k,m]=p;if(Array.isArray(p[2])){face(p[2],k,m);continue}
+    const[,,u0,u1,v0,v1,z0,z1]=p;
+    face([[u0,v0,z0],[u1,v0,z0],[u1,v0,z1],[u0,v0,z1]],k,m);face([[u1,v0,z0],[u1,v1,z0],[u1,v1,z1],[u1,v0,z1]],k,m);face([[u1,v1,z0],[u0,v1,z0],[u0,v1,z1],[u1,v1,z1]],k,m);face([[u0,v1,z0],[u0,v0,z0],[u0,v0,z1],[u0,v1,z1]],k,m);face([[u0,v0,z1],[u1,v0,z1],[u1,v1,z1],[u0,v1,z1]],k,m);if(z0>51.5)face([[u0,v1,z0],[u1,v1,z0],[u1,v0,z0],[u0,v0,z0]],k,m)}
+}
 function build(ti,tj,text){
   const [X0,Y0,,,TS]=G,ox=X0+ti*TS,oy=Y0+tj*TS,sd=(ti*73856093^tj*19349663)|0;let rs=sd;const rand=()=>rnd(rs++);
   const r=new Reader(b64(text));
@@ -210,7 +224,7 @@ function build(ti,tj,text){
     for(let q=r.u();q--;)rings.push(ring());
     if(EXTRA.length&&replaced(rings[0],ox,oy))undo={b:B.n,k:K.length,s:seg.length,ras:ras.slice(),rf:rf.slice()};
     let sk=[],faces=[],dir=255;
-    if(roof===5){measured(st,wi,ri,mh,rings);continue}
+    if(roof===5){const h=home(rings[0],ti,tj,ox,oy),n0=B.n,k0=K.length;measured(st,wi,ri,mh,rings);if(h){B.n=n0;K.length=k0;custom(B,K,h,ox,oy)}continue}
     if(roof===1){for(let q=r.u();q--;){r.p();sk.push([r.x/10,r.y/10,r.u()/10])}let tot=0;for(const q of rings)tot+=q.length/2;for(let i=0;i<tot;i++){const c=r.u(),f=[];for(let q=c>>1;q--;)f.push(r.u());faces.push([f,c&1])}}
     else if(roof===2)dir=r.c();
     const o=rings[0],ar=Math.abs(area(o)),seed=rand(),wc=pal(wi,st===7?0:st),canopy=st===7;
@@ -427,6 +441,7 @@ async function decode(d){try{
   const o=split(await px(d.hb),await px(d.sb));postMessage({dec:d.dec,o},o.flatMap(t=>[t.h.buffer,t.w.buffer,t.s.buffer]))}catch(e){postMessage({dec:d.dec,err:String(e)})}}
 onmessage=({data:d})=>{
   if(d.rough){RG=d.rough;return}
+  if(d.homes){HOMES=d.homes;return}
   if(d.land){const k=d.land.j*32+d.land.i;if(d.land.h)HM.set(k,d.land);else HM.delete(k);blocks.delete(d.land.i+','+d.land.j);lk='';return}
   if(d.dec){decode(d);return} // pictures of heights and sky are unpacked here, away from the page
   if(d.extra){EXTRA=d.extra;return}
