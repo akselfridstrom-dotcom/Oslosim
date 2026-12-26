@@ -46,7 +46,7 @@ Live races still only work in the Claude version (`Net` in `race.js`).
 | `extra.js`, `data/extra.json` | Buildings drawn by hand, and which mapped buildings they replace. `tools/` does not touch them |
 | `common.js`, `earcut.js` | Data decoder, polygon triangulation |
 | `data/cycle.json` | Bike lanes: side, width and colour for each street, made from OpenStreetMap by `tools/city/cycle.py` |
-| `data/homes.json` | Houses measured in photos, as lists of simple parts. Made with `tools/city/homegen.py`. No photos are stored |
+| `data/homes.json` | Houses measured in photos, as lists of simple parts. Made with `tools/city/homegen.py` (a private house), `unigen.py` (Universitetsplassen) and `ntgen.py` (National Theatre, run after `unigen.py`). No photos are stored |
 | `fonts/` | The Overpass typeface |
 | `data/` | The city, in tiles of 1 x 1 km, plus streets, transit and addresses |
 | `tools/extract/`, `tools/city/` | Scripts that made `data/` from the sources below |
