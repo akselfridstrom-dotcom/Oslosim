@@ -74,7 +74,7 @@ class City{
   at(e,s){const c=e.c,p=e.p;let i=1;const n=c.length-1;while(i<n&&c[i]<s)i++;const l=c[i]-c[i-1]||1e-6,t=clamp((s-c[i-1])/l,0,1),a=i*3-3,b=i*3;return{x:p[a]+(p[b]-p[a])*t,y:p[a+1]+(p[b+1]-p[a+1])*t,z:e.up===0?0:rz(p[a+2],p[a],p[a+1],p[b+2],p[b],p[b+1],t),dx:(p[b]-p[a])/l,dy:(p[b+1]-p[a+1])/l}}
   lane(e,d,s,o){const q=this.at(e,d>0?s:e.L-s);if(d<0){q.dx=-q.dx;q.dy=-q.dy}if(q.z>.05){const h=q.z+GND.h(q.x,q.y);q.x+=q.dy*o;q.y-=q.dx*o;q.z=Math.max(.06,h-GND.h(q.x,q.y));return q}q.x+=q.dy*o;q.y-=q.dx*o;return q}
   // free carriageway between kerbs or parked cars, measured to the left of the edge's direction
-  free_(e){const k=parkSides(e);return[-e.w/2+(k&2?2.1:.15),e.w/2-(k&1?2.1:.15)]}
+  free_(e){const k=parkSides(e);return[-e.w/2+(e.br?e.br+.1:k&2?2.1:.15),e.w/2-(e.bl?e.bl+.1:k&1?2.1:.15)]}
   // offset to the right of travel for a lane; two-way streets keep right
   off(e,d,ln){if(e.k>10)return 0;const[lo,hi]=this.free_(e);if(e.f&1){const n=this.nl(e);return this.lat(e,n,e.ln&&e.ln.length?e.ln[Math.min(ln,e.ln.length-1)]:Math.min(ln,n-1))*d}
     const m=(lo+hi)/2,h=(hi-lo)/2,n=Math.max(1,Math.min(e.l>>1,Math.floor(h/2.3))),y=d>0?m-(Math.min(ln,n-1)+.5)*h/n:m+(Math.min(ln,n-1)+.5)*h/n;return-y*d}

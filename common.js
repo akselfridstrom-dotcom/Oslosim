@@ -13,8 +13,15 @@ const rnd=n=>{let t=(n|0)+0x6D2B79F5|0;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(
 // 7 service 8 pedestrian 9 busway 10 track 11 tram 12 rail 13 metro
 // Edge flags: 1 one-way 2 bridge 4 tunnel 8 passage under a building 16 cobbled 32 gravel 64 private/minor 128 slip road
 // Kerbs with parked cars: 1 = left of the edge's direction, 2 = right. Shared so that traffic keeps clear of them.
-function parkSides(e){if(!(e.k===5||e.k===4||e.k===6)||!e.s||e.w<=6||e.up)return 0;const a=rnd(e.i*7+1)>=.25,b=rnd(e.i*7-1)>=.25;return e.w<8.4?(a?1:b?2:0):(a?1:0)|(b?2:0)}
-function parseRoads(text){
+// Nobody parks in a bike lane.
+function parkSides(e){const W=e.w-(e.bl||0)-(e.br||0);if(!(e.k===5||e.k===4||e.k===6)||!e.s||W<=6||e.up)return 0;const a=!e.bl&&rnd(e.i*7+1)>=.25,b=!e.br&&rnd(e.i*7-1)>=.25;return W<8.4?(a?1:b?2:0):(a?1:0)|(b?2:0)}
+// Bike lanes, from data/cycle.json: for each street that has one its new width, pavement and a number made of
+// 0-2 left lane width, 3-5 right lane width, then pairs of flags for left and right:
+// 6 raised or kerbed, 8 grey instead of red, 10 against the street's direction of travel on that side, 12 only a symbol in the car lane
+const CYW=[0,1.2,1.5,1.8,2,2.2,2.5,3];
+function cycleLanes(cy){const m=new Map();if(cy)for(let i=0,k=0;i<cy.e.length;i+=4){k+=cy.e[i];m.set(k,[cy.e[i+1]/10,cy.e[i+2]/10,cy.e[i+3]])}return m}
+function parseRoads(text,cy){
+  const CY=cycleLanes(cy);
   const r=new Reader(b64(JSON.parse(text)[0])),nn=r.u(),nx=new Float32Array(nn),ny=new Float32Array(nn),nf=new Uint8Array(nn);
   for(let i=0;i<nn;i++){r.p();nx[i]=r.x/10;ny[i]=r.y/10;nf[i]=r.c()}
   const ne=r.u(),E=new Array(ne);r.reset();
@@ -25,7 +32,7 @@ function parseRoads(text){
     for(let j=0;j<n;j++){r.p();p[j*3]=r.x/10;p[j*3+1]=r.y/10;if(j)L+=Math.hypot(p[j*3]-p[j*3-3],p[j*3+1]-p[j*3-2]);c[j]=L}
     e.up=r.c();if(e.up)for(let j=0;j<n;j++)p[j*3+2]=r.u()/10;
     const nc=r.u();e.cr=[];for(let j=0;j<nc;j++)e.cr.push(r.u());
-    e.p=p;e.c=c;e.L=L;E[i]=e;
+    e.p=p;e.c=c;e.L=L;E[i]=e;const cl=CY.get(i);if(cl){e.w=cl[0];e.s=cl[1];e.cy=cl[2];e.bl=CYW[cl[2]&7];e.br=CYW[cl[2]>>3&7]}
     if(e.k<7){deg[e.a]++;deg[e.b]++;nr[e.a]=Math.max(nr[e.a],e.w/2);nr[e.b]=Math.max(nr[e.b],e.w/2)}
   }
   for(let i=0;i<nn;i++)nr[i]=deg[i]>2?nr[i]+2.5:-1;
