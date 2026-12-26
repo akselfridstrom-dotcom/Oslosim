@@ -40,19 +40,23 @@ const world={snow:0,hgt,hg,
   hitWalls(b){const q=CAR[b.ty],r=q.l/2+.3;let j=0;for(const[ax,ay]of this.corner(b.x,b.y,r+22)){const t=this.tile(ax,ay);if(!t||!t.seg)continue;const lx=b.x-t.x,ly=b.y-t.y,k=v=>clamp(v/25|0,0,39);for(let cy=k(ly-r);cy<=k(ly+r);cy++)for(let cx=k(lx-r);cx<=k(lx+r);cx++){const c=cy*40+cx;for(let z=t.sc[c];z<t.sc[c+1];z++){const i=t.sl[z]*4,s=t.seg,x0=s[i],y0=s[i+1],dx=s[i+2]-x0,dy=s[i+3]-y0,l=Math.hypot(dx,dy);if(l<.05)continue;const h=sat(b.x,b.y,b.a,q.l/2,q.w,t.x+x0+dx/2,t.y+y0+dy/2,Math.atan2(dy,dx),l/2,.05);if(h)j=Math.max(j,collide(b,null,h,true,.12,.35))}}}return j},
   decks(x,y){const o=[];for(const t of tiles.values())if(t)for(const d of t.decks)if(x>d.bb[0]&&x<d.bb[2]&&y>d.bb[1]&&y<d.bb[3])o.push(d);return o},
   corner(x,y,r){const[X,Y,,,T]=meta.grid,u=(x-X)%T,v=(y-Y)%T;if(u>r&&v>r&&u<T-r&&v<T-r)return this.tile(x,y)?[[x,y]]:[];const s=new Map();for(const a of[-r,r])for(const b of[-r,r]){const t=this.tile(x+a,y+b);if(t)s.set(t,[x+a,y+b])}return s.values()},
-  parked(x,y,r,f){for(const[ax,ay]of this.corner(x,y,r)){const t=this.tile(ax,ay);if(!t||!t.cars)continue;const c=t.cars;for(let j=0;j<16;j++){const X=t.x+(j&3)*250,Y=t.y+(j>>2)*250;if(x<X-r||x>X+250+r||y<Y-r||y>Y+250+r)continue;for(let i=t.co[j];i<t.co[j+1];i++){const px=c[i*6]+t.x,py=c[i*6+1]+t.y;if(Math.abs(px-x)<r&&Math.abs(py-y)<r)f(t,i,{x:px,y:py,z:c[i*6+2],a:c[i*6+3],ty:c[i*6+4],c:PAINT[c[i*6+5]*PAINT.length|0],v:0,vx:0,vy:0,om:0,dyn:0,roll:0,pitch:0})}}}}};
+  parked(x,y,r,f){for(const[ax,ay]of this.corner(x,y,r)){const t=this.tile(ax,ay);if(!t||!t.cars)continue;const c=t.cars;for(let j=0;j<16;j++){const X=t.x+(j&3)*250,Y=t.y+(j>>2)*250;if(x<X-r||x>X+250+r||y<Y-r||y>Y+250+r)continue;for(let i=t.co[j];i<t.co[j+1];i++){const px=c[i*6]+t.x,py=c[i*6+1]+t.y;if(Math.abs(px-x)<r&&Math.abs(py-y)<r)f(t,i,{x:px,y:py,z:c[i*6+2],a:c[i*6+3],ty:c[i*6+4],c:paintOf(c[i*6+5]),v:0,vx:0,vy:0,om:0,dyn:0,roll:0,pitch:0})}}}}};
 // ---------- loading
 const get=async(u,b)=>{const r=await fetch('data/'+u);if(!r.ok)throw new Error(u+' '+r.status);return b?r.blob():r.text()};
 const pic=async u=>{const b=await get(u,true),i=new Image();i.src=URL.createObjectURL(b);await i.decode();return i};
+// coloured light on the ground round the buildings in data/extra.json: [x, y, reach, r, g, b]
+let glows=[];
 let prog=0;const bar=(n,t)=>{prog=Math.max(prog,n);go.lastChild.style.width=prog*100+'%';if(t)go.firstChild.textContent=t};
 (async()=>{
   try{
     bar(.05);const[m,roads,tx,mp,tr,rc,ro]=await Promise.all([get('meta.json').then(t=>(bar(.12),JSON.parse(t))),get('roads.json').then(t=>(bar(.35),t)),pic('tex.webp').then(t=>(bar(.45),t)),pic('map.webp').then(t=>(bar(.5),t)),get('transit.json').then(JSON.parse),get('race.json').then(JSON.parse),pic('rough.webp')]);
     meta=m;mapImg=mp;{const c=document.createElement('canvas');c.width=ro.width;c.height=ro.height;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(ro,0,0);const a=x.getImageData(0,0,ro.width,ro.height).data,d=new Uint16Array(ro.width*ro.height);for(let i=0;i<d.length;i++)d[i]=a[i*4]<<8|a[i*4+1];RG={d,nx:ro.width,ny:ro.height,s:31.25};Gfx.origin(m.grid[0],m.grid[1])}
     Gfx.textures(tx);Gfx.backdrop(mp);const pal=m.pal.map(h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)));
+    const extra=await get('extra.json').then(JSON.parse).catch(e=>(console.warn('extra',e.message),[]));
+    glows=extra.flatMap(h=>{const l=Math.hypot(...h.u),a=h.u[0]/l,b=h.u[1]/l,s=h.flip?-1:1;return(h.glow||[]).map(([u,v,r,...c])=>[h.origin[0]+a*u-b*s*v,h.origin[1]+b*u+a*s*v,r,...c])});
     // one self-contained worker script, so it runs the same wherever the page is hosted
-    const src=await Promise.all(['common.js','earcut.js','worker.js'].map(u=>fetch(u).then(r=>r.text()))),code=URL.createObjectURL(new Blob([src[0]+'\n'+src[1]+'\n;'+src[2].replace(/^importScripts.*$/m,'')],{type:'text/javascript'}));
-    for(let i=0;i<2;i++){const w=new Worker(code);w.busy=0;w.onerror=e=>console.error('worker',e.message);w.onmessage=({data})=>got(w,data);w.postMessage({rough:RG});w.postMessage({roads,pal,grid:m.grid});workers.push(w)}
+    const src=await Promise.all(['common.js','earcut.js','extra.js','worker.js'].map(u=>fetch(u).then(r=>r.text()))),code=URL.createObjectURL(new Blob([src[0]+'\n'+src[1]+'\n;'+src[2]+'\n;'+src[3].replace(/^importScripts.*$/m,'')],{type:'text/javascript'}));
+    for(let i=0;i<2;i++){const w=new Worker(code);w.busy=0;w.onerror=e=>console.error('worker',e.message);w.onmessage=({data})=>got(w,data);w.postMessage({rough:RG});w.postMessage({extra});w.postMessage({roads,pal,grid:m.grid});workers.push(w)}
     await new Promise(r=>setTimeout(r));const R=parseRoads(roads);bar(.62);await new Promise(r=>setTimeout(r));
     city=new City(R,m.grid);bar(.7);tunnels(R);pl=new Player(city,world);bus=new Transit(tr,city);
     pl.place(rc.legs[0].s[0]-60,rc.legs[0].s[1]-40);lanes();city.prepare(against);spots();
@@ -192,12 +196,13 @@ function frame(dt=.016){
   for(const c of city.idle)if(see(c.x,c.y)&&!pl.tun)add(c.ty,c.x,c.y,c.z+(c.lie?.12:0),c.a,c.c,-1,c.roll||0,c.pitch||0,0,c.ty>=8?0:.35);
   if(!pl.tun)for(const c of city.trams)if(c.mods)c.mods.forEach((m,i)=>{if(!m.tun&&see(m.x,m.y)){add(c.ty,m.x,m.y,m.z+.02,m.a,c.c[i],0);if(!i)beams(m.x,m.y,m.a,c.ty,0);if(nt>.05)li.push(m.x-cx,m.y-cy,7,0,.45*nt,.40*nt,.28*nt,0)}});
   if(!pl.tun)for(const c of city.svc)c.mods.forEach((m,i)=>{const mine=pl.ride&&pl.ride.l===c.l&&pl.ride.k===c.k;if((!m.tun||mine)&&see(m.x,m.y)){add(c.ty,m.x,m.y,m.z+.02,m.a,c.c,0);if(!i&&!m.tun)beams(m.x,m.y,m.a,c.ty,0);if(nt>.05||m.tun)li.push(m.x-cx,m.y-cy,m.tun?16:7,0,.45*nt,.40*nt,.28*nt,0)}});
-  if(!pl.tun&&cam.h<(st.air?330:620))for(const t of tiles.values())if(t){const c=t.cars;for(let j=0;j<16;j++){const X=t.x+(j&3)*250-cx,Y=t.y+(j>>2)*250-cy;if(X>mx||X+250<-mx||Y>my||Y+250<-my)continue;for(let i=t.co[j];i<t.co[j+1];i++){const x=c[i*6]+t.x,y=c[i*6+1]+t.y;if(see(x,y))add(c[i*6+4],x,y,c[i*6+2],c[i*6+3],PAINT[c[i*6+5]*PAINT.length|0],-1)}}}
+  if(!pl.tun&&cam.h<(st.air?330:620))for(const t of tiles.values())if(t){const c=t.cars;for(let j=0;j<16;j++){const X=t.x+(j&3)*250-cx,Y=t.y+(j>>2)*250-cy;if(X>mx||X+250<-mx||Y>my||Y+250<-my)continue;for(let i=t.co[j];i<t.co[j+1];i++){const x=c[i*6]+t.x,y=c[i*6+1]+t.y;if(see(x,y))add(c[i*6+4],x,y,c[i*6+2],c[i*6+3],paintOf(c[i*6+5]),-1)}}}
   for(const p of city.peds)if(see(p.x,p.y)&&!pl.tun)man(p.x,p.y,p.z+Math.abs(p.roll)*.12,p.a,p.c,p.ph,p.roll);
   // a person on foot, bike or board
   const who=(m,x,y,z,a,c,ph,col,roll=0,ghost=0)=>{if(m===1){add(8,x,y,z,a,col||[.06,.26,.50],0,roll,0,ghost,0);man(x-Math.cos(a)*.12,y-Math.sin(a)*.12,z+.28,a,c,ph,roll,ghost,-.28);if(nt>.05)li.push(x-cx+Math.cos(a),y-cy+Math.sin(a),11,a,.7*nt,.68*nt,.6*nt,1)}
     else if(m===2){add(9,x,y,z,a,col||[.02,.35,.20],0,roll,0,ghost,0);man(x-Math.cos(a)*.08,y-Math.sin(a)*.08,z+.18,a,c,.35,roll,ghost,-.18);if(nt>.05)li.push(x-cx+Math.cos(a),y-cy+Math.sin(a),9,a,.6*nt,.58*nt,.5*nt,1)}else man(x,y,z+Math.abs(roll)*.12,a,c,ph,roll,ghost)};
   if(!pl.tun&&cam.h<420)for(const[i,g]of city.sig.entries())if(Math.abs(g.x-cx)<mx+70&&Math.abs(g.y-cy)<my+70)for(const v of g.I)if(see(v.x,v.y)){const u=city.lamp(i,v.ph),c=[[.03,.95,.18],[1,.55,.02],[1,.03,.02]][u];add(13,v.x,v.y,v.z,v.a,c,1,0,0,0,0);li.push(v.x-cx,v.y-cy,5,0,c[0]*(.12+.6*nt),c[1]*(.12+.6*nt),c[2]*(.12+.6*nt),0)}
+  if(nt>.05&&!pl.tun)for(const[x,y,r,...c]of glows)if(see(x,y))li.push(x-cx,y-cy,r,0,c[0]*nt,c[1]*nt,c[2]*nt,0);
   hooks.frame?.({add,who,beams,li,see,cx,cy});const ME=[.85,.22,.02],un=pl.wet?4+pl.wet.d:0;
   if(!pl.ride&&!(pl.busy>0)&&!st.air){if(light(pl.car)){who(pl.car.ty-7,pl.x,pl.y,pl.z,pl.a,ME,pl.ph,pl.car.c,pl.roll,un)}else if(pl.car){add(pl.car.ty,pl.x,pl.y,pl.z,pl.a,pl.car.c,pl.car.br,pl.roll,pl.pitch,un);if(un<5)beams(pl.x,pl.y,pl.a,pl.car.ty,pl.car.br)}else{man(pl.x,pl.y,pl.z+Math.abs(pl.roll)*.12,pl.a,ME,pl.ph,pl.roll,un);if(nt>.05&&un<5)li.push(pl.x-cx,pl.y-cy,9,0,.55*nt,.5*nt,.4*nt,0)}}
   let n=0;const groups=[];B.push(P);const tot=B.reduce((a,b)=>a+b.length,0);if(tot>obj.length)obj=new Float32Array(tot*2);B.forEach((b,i)=>{obj.set(b,n);groups.push([i<17?i:'ped',n/12,b.length/12]);n+=b.length});
