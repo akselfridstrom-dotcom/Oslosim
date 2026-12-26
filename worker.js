@@ -130,7 +130,7 @@ function adapt(B,K,h,n0,k0,ox,oy){const u=B.u,f=B.f,hx=c=>{const v=parseInt(c.sl
   let n=k0;for(let i=k0;i<K.length;i+=3){const a=K[i],b=K[i+1],c=K[i+2];const m=u[a*9+8]>>>24;if((m<9||m===23||m===31)&&near(a)&&near(b)&&near(c))continue;K[n++]=a;K[n++]=b;K[n++]=c}K.length=n;
   for(let i=n0;i<B.n;i++){const k=i*9+8,m=u[k]>>>24;if(m<9)u[k]=(m<<24|w)>>>0;else if(m>=20&&m<=22||m===30)u[k]=(m<<24|r)>>>0}}
 function custom(M,I,h,ox,oy,G){
-  const a=h.a*Math.PI/180,c=Math.cos(a),s=Math.sin(a),X=(u,v)=>h.o[0]-ox+u*c-v*s,Y=(u,v)=>h.o[1]-oy+u*s+v*c,col=h.pal.map(p=>[1,3,5].map(i=>parseInt(p.slice(i,i+2),16)));
+  let a=h.a*Math.PI/180,c=Math.cos(a),s=Math.sin(a),x0=h.o[0]-ox,y0=h.o[1]-oy;const X=(u,v)=>x0+u*c-v*s,Y=(u,v)=>y0+u*s+v*c,col=h.pal.map(p=>[1,3,5].map(i=>parseInt(p.slice(i,i+2),16)));
   const face=(q,k,m)=>{const e=[1,2].map(i=>q[i].map((v,j)=>v-q[0][j]));let n=[e[0][1]*e[1][2]-e[0][2]*e[1][1],e[0][2]*e[1][0]-e[0][0]*e[1][2],e[0][0]*e[1][1]-e[0][1]*e[1][0]];const l=Math.hypot(...n)||1;n=n.map(v=>v/l);
     // texture runs along the level line of the face and up its slope
     const g=Math.hypot(n[0],n[1]),t=g>.05?[-n[1]/g,n[0]/g]:[1,0],up=Math.max(.2,g),z0=q[0][2],N=nrm(n[0]*c-n[1]*s,n[0]*s+n[1]*c,n[2]),C=rgbm(...col[k],m),b=M.n;
@@ -141,14 +141,17 @@ function custom(M,I,h,ox,oy,G){
   const tube=(k,m,a,b,ra,rb,n,g=0,sq=1)=>{const d=b.map((v,i)=>v-a[i]),l=Math.hypot(...d)||1,w=d.map(v=>v/l),e=Math.abs(w[2])>.9?[1,0,0]:[0,0,1];let x=[e[1]*w[2]-e[2]*w[1],e[2]*w[0]-e[0]*w[2],e[0]*w[1]-e[1]*w[0]];const q=Math.hypot(...x);x=x.map(v=>v/q);const y=[w[1]*x[2]-w[2]*x[1],w[2]*x[0]-w[0]*x[2],w[0]*x[1]-w[1]*x[0]];
     const P=(o,r,i)=>{const t=i/n*2*Math.PI,s=r*(g&&i&1?1-g:1),c1=Math.cos(t)*s,s1=Math.sin(t)*s*sq;return o.map((v,j)=>v+x[j]*c1+y[j]*s1)};
     for(let i=0;i<n;i++)rb<.004?face([P(a,ra,i),P(a,ra,i+1),P(b,rb,i)],k,m):ra<.004?face([P(a,ra,i),P(b,rb,i+1),P(b,rb,i)],k,m):face([P(a,ra,i),P(a,ra,i+1),P(b,rb,i+1),P(b,rb,i)],k,m)};
-  for(const p of h.parts){const[k,m]=p;
+  const run=L=>{for(const p of L){const[k,m]=p;
+    // the same group of parts in several places: [u,v,turn] for each
+    if(k==='I'){for(const[u,v,t]of p[1]){const S=[a,c,s,x0,y0],x=X(u,v),y=Y(u,v);x0=x;y0=y;a+=t*Math.PI/180;c=Math.cos(a);s=Math.sin(a);run(p[2]);[a,c,s,x0,y0]=S}continue}
     if(k==='G'){const[,mt,c,q]=p,b=G.M.n,C=rgbm(...col[c],mt);for(const[u,v]of q)G.M.v(X(u,v),Y(u,v),0,u,v,0,0,UP,C);for(let i=2;i<q.length;i++)G.I[2].push(b,b+i-1,b+i);continue}
     if(k==='S'){const q=p[1];q.forEach((a,i)=>{const b=q[(i+1)%q.length];G.seg.push(X(...a),Y(...a),X(...b),Y(...b))});continue}
     if(k==='C'){tube(p[1],p[2],...p.slice(3));continue}
     if(k==='L'){const[,c,mt,u,v,R,n,sq]=p;for(let i=1;i<R.length;i++)tube(c,mt,[u,v,R[i-1][1]],[u,v,R[i][1]+(R[i][1]===R[i-1][1]?.001:0)],R[i-1][0],R[i][0],n,0,sq);continue}
     if(Array.isArray(p[2])){face(p[2],k,m);continue}
     const[,,u0,u1,v0,v1,z0,z1]=p;
-    face([[u0,v0,z0],[u1,v0,z0],[u1,v0,z1],[u0,v0,z1]],k,m);face([[u1,v0,z0],[u1,v1,z0],[u1,v1,z1],[u1,v0,z1]],k,m);face([[u1,v1,z0],[u0,v1,z0],[u0,v1,z1],[u1,v1,z1]],k,m);face([[u0,v1,z0],[u0,v0,z0],[u0,v0,z1],[u0,v1,z1]],k,m);face([[u0,v0,z1],[u1,v0,z1],[u1,v1,z1],[u0,v1,z1]],k,m);if(z0>low)face([[u0,v1,z0],[u1,v1,z0],[u1,v0,z0],[u0,v0,z0]],k,m)}
+    face([[u0,v0,z0],[u1,v0,z0],[u1,v0,z1],[u0,v0,z1]],k,m);face([[u1,v0,z0],[u1,v1,z0],[u1,v1,z1],[u1,v0,z1]],k,m);face([[u1,v1,z0],[u0,v1,z0],[u0,v1,z1],[u1,v1,z1]],k,m);face([[u0,v1,z0],[u0,v0,z0],[u0,v0,z1],[u0,v1,z1]],k,m);face([[u0,v0,z1],[u1,v0,z1],[u1,v1,z1],[u0,v1,z1]],k,m);if(z0>low)face([[u0,v1,z0],[u1,v1,z0],[u1,v0,z0],[u0,v0,z0]],k,m)}};
+  run(h.parts);
 }
 function build(ti,tj,text){
   const [X0,Y0,,,TS]=G,ox=X0+ti*TS,oy=Y0+tj*TS,sd=(ti*73856093^tj*19349663)|0;let rs=sd;const rand=()=>rnd(rs++);
@@ -324,7 +327,7 @@ function build(ti,tj,text){
     const ty=r.c(),w=r.u()/10,fl=r.c(),c=r.u(),p=[];for(let i=0;i<c;i++){r.p();p.push(r.x/10,r.y/10,fl&2?r.u()/10:0)}
     if(ty>=6&&ty<=9){
       const h=[1.1,1.15,1.35,4.5][ty-6],cc=[rgbm(150,146,136,28),rgbm(96,84,70,27),rgbm(70,98,48,29),rgbm(140,134,124,28)][ty-6];
-      for(let i=3;i<p.length;i+=3){const dx=p[i]-p[i-3],dy=p[i+1]-p[i-2],l=Math.hypot(dx,dy);if(l<.2)continue;const ns=Math.max(1,Math.ceil(l/5));for(let q=0;q<ns;q++){const x0=p[i-3]+dx*q/ns,y0=p[i-2]+dy*q/ns,x1=p[i-3]+dx*(q+1)/ns,y1=p[i-2]+dy*(q+1)/ns,ex=dx/l,ey=dy/l,mx=-ey*w/2,my=ex*w/2,za=HG(x0,y0),zb=HG(x1,y1),N=nrm(-ey,ex,0),N2=nrm(ey,-ex,0),L=l/ns;for(const sg of[1,-1]){const X=mx*sg,Y=my*sg,n_=sg>0?N:N2,a=[x0+X,y0+Y,za,0],b=[x1+X,y1+Y,zb,L],[s_,t_]=sg>0?[b,a]:[a,b];quad(K,B.v(s_[0],s_[1],s_[2]-.5,s_[3],0,0,1,n_,cc),B.v(t_[0],t_[1],t_[2]-.5,t_[3],0,0,1,n_,cc),B.v(t_[0],t_[1],t_[2]+h,t_[3],h,0,1,n_,cc),B.v(s_[0],s_[1],s_[2]+h,s_[3],h,0,1,n_,cc))}quad(K,B.v(x0-mx,y0-my,za+h,x0,y0,0,1,UP,cc),B.v(x1-mx,y1-my,zb+h,x1,y1,0,1,UP,cc),B.v(x1+mx,y1+my,zb+h,x1,y1,0,1,UP,cc),B.v(x0+mx,y0+my,za+h,x0,y0,0,1,UP,cc))}if(ty===9)seg.push(p[i-3],p[i-2],p[i],p[i+1])}
+      for(let i=3;i<p.length;i+=3){const dx=p[i]-p[i-3],dy=p[i+1]-p[i-2],l=Math.hypot(dx,dy);if(l<.2||HOMES.some(q=>q.bar&&q.bar.some(z=>Math.hypot(z[0]-ox-p[i]+dx/2,z[1]-oy-p[i+1]+dy/2)<z[2])))continue;const ns=Math.max(1,Math.ceil(l/5));for(let q=0;q<ns;q++){const x0=p[i-3]+dx*q/ns,y0=p[i-2]+dy*q/ns,x1=p[i-3]+dx*(q+1)/ns,y1=p[i-2]+dy*(q+1)/ns,ex=dx/l,ey=dy/l,mx=-ey*w/2,my=ex*w/2,za=HG(x0,y0),zb=HG(x1,y1),N=nrm(-ey,ex,0),N2=nrm(ey,-ex,0),L=l/ns;for(const sg of[1,-1]){const X=mx*sg,Y=my*sg,n_=sg>0?N:N2,a=[x0+X,y0+Y,za,0],b=[x1+X,y1+Y,zb,L],[s_,t_]=sg>0?[b,a]:[a,b];quad(K,B.v(s_[0],s_[1],s_[2]-.5,s_[3],0,0,1,n_,cc),B.v(t_[0],t_[1],t_[2]-.5,t_[3],0,0,1,n_,cc),B.v(t_[0],t_[1],t_[2]+h,t_[3],h,0,1,n_,cc),B.v(s_[0],s_[1],s_[2]+h,s_[3],h,0,1,n_,cc))}quad(K,B.v(x0-mx,y0-my,za+h,x0,y0,0,1,UP,cc),B.v(x1-mx,y1-my,zb+h,x1,y1,0,1,UP,cc),B.v(x1+mx,y1+my,zb+h,x1,y1,0,1,UP,cc),B.v(x0+mx,y0+my,za+h,x0,y0,0,1,UP,cc))}if(ty===9)seg.push(p[i-3],p[i-2],p[i],p[i+1])}
       continue;
     }
     const m=[23,6,24,25,26,9,0,0,0,0,20,3][ty],cc=rgbm(0,0,0,m);
