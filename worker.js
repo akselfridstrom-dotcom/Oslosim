@@ -1,5 +1,5 @@
 // Builds the geometry of one 1 km map tile away from the main thread.
-importScripts('common.js','earcut.js');
+importScripts('common.js','earcut.js','extra.js');
 const cut=typeof earcut==='function'?earcut:earcut.default;
 let R,PAL,G,byTile={};
 // ---------- terrain: Kartverket heights, 512 steps per 1 km tile. Tiles arrive one by one; a rough grid covers the rest
@@ -202,9 +202,12 @@ function build(ti,tj,text){
     for(let n=r.u();n--;){r.p();const x=r.x/10,y=r.y/10,hl=r.u()/10,hw=r.u()/10,z=Z(),z0=Z(),a=hl*hw*4;const h=z-z0;if(h<.3)continue;const old=steep>allA*.3;if(light&&!old&&a<30)continue;if(!old&&a<16)box(B,K,x,y,lx,ly,hl,hw,z0,z,rgbm(150,152,152,31),rgbm(136,139,140,32));else box(B,K,x,y,lx,ly,hl,hw,z0,z,a<4?rgbm(142,96,78,26):plain,a<4?rgbm(70,66,64,23):a<14&&!light?tile:flat)}
   }
   const fromFlat=(b0,rings)=>{const o=rings[0];let g=0,lo=1e9;for(let i=0;i<o.length;i+=2){const h=HG(o[i],o[i+1]);g+=h/(o.length/2);lo=Math.min(lo,h)}const f=B.f;for(let i=b0;i<B.n;i++){const k=i*9;if(f[k+2]<.01){if(f[k+4]===f[k+2])f[k+4]=lo-.6-g;f[k+2]=lo-.6}else f[k+2]+=g}};
+  // a building that is replaced is read like the others and then taken away again, so everything after it stays the same
+  let undo=null;const takeBack=()=>{if(!undo)return;B.n=undo.b;K.length=undo.k;seg.length=undo.s;ras.set(undo.ras);rf.set(undo.rf);undo=null};
   for(let n=r.u();n--;){
-    const st=r.c(),roof=r.c(),wi=r.c(),ri=r.c(),e=r.u()/10,mh=r.u()/10,rh=r.u()/10,rings=[];
+    takeBack();const st=r.c(),roof=r.c(),wi=r.c(),ri=r.c(),e=r.u()/10,mh=r.u()/10,rh=r.u()/10,rings=[];
     for(let q=r.u();q--;)rings.push(ring());
+    if(EXTRA.length&&replaced(rings[0],ox,oy))undo={b:B.n,k:K.length,s:seg.length,ras:ras.slice(),rf:rf.slice()};
     let sk=[],faces=[],dir=255;
     if(roof===5){measured(st,wi,ri,mh,rings);continue}
     if(roof===1){for(let q=r.u();q--;){r.p();sk.push([r.x/10,r.y/10,r.u()/10])}let tot=0;for(const q of rings)tot+=q.length/2;for(let i=0;i<tot;i++){const c=r.u(),f=[];for(let q=c>>1;q--;)f.push(r.u());faces.push([f,c&1])}}
@@ -279,6 +282,8 @@ function build(ti,tj,text){
     }
     fromFlat(vb0,rings);
   }
+  takeBack();const mine=EXTRA.filter(h=>Math.floor((h.origin[0]-X0)/TS)===ti&&Math.floor((h.origin[1]-Y0)/TS)===tj),own=[];
+  for(const h of mine)drawExtra(h,{ox,oy,M,I,B,K,HG,seg,ras,rf,cars:own});
   // ---- paths, walls, fences, streams
   const lift=q=>{const a=Float32Array.from(q),h=[];for(let i=0;i<a.length;i+=3){const g=HG(a[i],a[i+1]);h.push(g);a[i+2]+=g}return[a,h]};
   r.reset();const walkPaths=[],decks=[];
@@ -359,6 +364,8 @@ function build(ti,tj,text){
   // sort instances into 4x4 chunks for culling
   const chunk=(L,k)=>{const b=Array.from({length:16},()=>[]);for(const t of L)b[Math.min(3,Math.max(0,t[1]/250|0))*4+Math.min(3,Math.max(0,t[0]/250|0))].push(t);const f=new Float32Array(L.length*k),o=[0];let i=0;for(const c of b){for(const t of c){f.set(t,i);i+=k}o.push(i/k)}return[f,o]};
   for(const t of trees)t[3]+=rand()*.98;
+  for(const h of EXTRA){const q=lotOf(h,ox,oy);for(let i=trees.length;i--;)if(inRing(q,trees[i][0],trees[i][1]))trees.splice(i,1)}
+  cars.push(...own);
   // trees in 16 x 16 cells, twice: first those that are always drawn, then those left out of a dense wood seen from far above
   const TC=[[],[]].map(()=>Array.from({length:256},()=>[]));{const c=Array.from({length:256},()=>[]);for(const t of trees)c[Math.min(15,Math.max(0,t[1]/62.5|0))*16+Math.min(15,Math.max(0,t[0]/62.5|0))].push(t);c.forEach((L,q)=>{const d=L.length>22;for(const t of L){if(!d)TC[0][q].push(t);else if(rand()<.42){t[3]+=4;TC[0][q].push(t)}else TC[1][q].push(t)}})}
   const tf=new Float32Array(trees.length*4),to=new Uint32Array(514);{let n=0;TC.forEach((C,k)=>{C.forEach((L,q)=>{to[k*257+q]=n;for(const t of L){tf.set(t,n*4);n++}});to[k*257+256]=n})}
@@ -404,6 +411,7 @@ onmessage=({data:d})=>{
   if(d.rough){RG=d.rough;return}
   if(d.land){const k=d.land.j*32+d.land.i;if(d.land.h)HM.set(k,d.land);else HM.delete(k);blocks.delete(d.land.i+','+d.land.j);lk='';return}
   if(d.dec){decode(d);return} // pictures of heights and sky are unpacked here, away from the page
+  if(d.extra){EXTRA=d.extra;return}
   if(d.roads){R=parseRoads(d.roads);PAL=d.pal;G=d.grid;for(const e of R.E){const n=e.c.length>>1,m=e.c.length>2?n:0,a=m*3,x=e.c.length>2?e.p[a]:(e.p[0]+e.p[3])/2,y=e.c.length>2?e.p[a+1]:(e.p[1]+e.p[4])/2,k=Math.floor((x-G[0])/G[4])+','+Math.floor((y-G[1])/G[4]);(byTile[k]||(byTile[k]=[])).push(e.i)}return}
   try{build(d.ti,d.tj,d.text)}catch(e){postMessage({ti:d.ti,tj:d.tj,err:String(e&&e.stack||e)})}
 };

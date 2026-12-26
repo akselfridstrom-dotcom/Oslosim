@@ -162,6 +162,12 @@ void main(){
     vec3 r=c*(mix(uGnd*1.15,uSky,nn.z*.5+.5)*ao+uSunC*sun*lt+lamps(vP,n))+em;
     if(gls>.01){vec3 R=reflect(-V,gn);float f=(m==3||m==4?.16:.07)+.8*pow(1.-max(dot(gn,V),0.),4.);vec3 ev=mix(uGnd*.55+uSunC*.035,uSky*1.25,smoothstep(-.55,.35,R.z));r+=gls*f*(ev+uSunC*pow(max(dot(R,uSun),0.),220.)*6.*step(.02,sun));}
     o=vec4(r,1.);return;
+  }else if(m>=40){ // neon, gold, lit pools and dance floors, for the buildings in data/extra.json
+    vec3 V=normalize(uEye-vP);
+    if(m==40){o=vec4(c*(.75+.25*uSky+2.6*uNight)*(.93+.07*sin(uTime*2.+w.x*.3)),1.);return;}
+    if(m==41){vec3 R=reflect(-V,n);float s=max(dot(R,uSun),0.);vec3 e=mix(uGnd*.7,uSky*1.5,smoothstep(-.4,.6,R.z));o=vec4(lit(c*.45,n,vP,1.)+c*(e+lamps(vP,n)*.6+uSunC*(pow(s,40.)*2.5+pow(s,6.)*.5)),1.);return;}
+    if(m==42){float a=sin(w.x*2.1+uTime*1.1+sin(w.y*1.7+uTime*.8)*1.3),b=sin(w.y*2.3-uTime*.9+sin(w.x*1.9-uTime*.7)*1.3),k=pow(1.-abs(a+b)*.5,4.);c*=.8+.7*k;vec3 R=reflect(-V,normalize(n+vec3(a,b,0.)*.03));o=vec4(lit(c,n,vP,1.)+c*uNight*(1.3+.8*k)+uSunC*pow(max(dot(R,uSun),0.),120.)*2.,1.);return;}
+    vec2 g=vec2(u,v)/1.1,f=fract(g);float q=h1(floor(g)+floor(uTime*1.6)*7.);vec3 d=.5+.5*cos(6.283*(q+vec3(0.,.33,.67)));d*=d*step(.05,f.x)*step(.05,f.y);o=vec4(lit(d*.5+.02,n,vP,1.)+d*(.35+1.5*uNight),1.);return;
   }else{
     vec3 z=tx(w/64.,15).rgb;
     if(m==20){vec3 t=tx(vec2(u,v)/4.8,9).rgb;c*=pow(t*2.,vec3(1.3))*(.80+.26*z.b);c=mix(c,c*vec3(.72,.78,.70),smoothstep(.52,.72,tx(vec2(u,v)/26.+vU.z,15).r)*.6);if(vU.w>0.)c*=mix(.7,1.,smoothstep(0.,.35,v));}

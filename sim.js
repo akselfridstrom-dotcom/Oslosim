@@ -1,6 +1,8 @@
 // The moving city. Every vehicle is a solid body with mass; traffic follows exact lane paths, keeps distance and gives way.
 const TAU=Math.PI*2,clamp=(v,a,b)=>v<a?a:v>b?b:v,wrap=a=>{a%=TAU;return a>Math.PI?a-TAU:a<-Math.PI?a+TAU:a},hyp=Math.hypot;
 const PAINT=[[.72,.73,.74],[.72,.73,.74],[.022,.024,.028],[.022,.024,.028],[.10,.11,.12],[.36,.38,.40],[.36,.38,.40],[.025,.05,.13],[.34,.03,.025],[.05,.10,.09],[.42,.36,.26],[.09,.16,.30],[.50,.22,.03]];
+// show cars: gold, hot pink, purple, lime, turquoise
+const SHOW=[[.83,.50,.07],[.90,.03,.32],[.23,.02,.62],[.30,.80,.03],[.02,.55,.62]],paintOf=v=>v<1?PAINT[v*PAINT.length|0]:SHOW[(v|0)-1];
 // l length, w half width, v top speed m/s, a acceleration, m mass kg, b wheelbase
 const CAR=[{l:4.5,w:.92,v:47,a:6.2,m:1500,b:2.7,n:'Sedan'},{l:4.6,w:.96,v:44,a:5.8,m:1900,b:2.8,n:'SUV'},{l:5.3,w:1,v:38,a:4.4,m:2300,b:3.3,n:'Van'},{l:4.5,w:.92,v:48,a:6.4,m:1550,b:2.7,n:'Taxi'},{l:12.1,w:1.27,v:27,a:2,m:14000,b:6,n:'City bus'},{l:7.7,w:1.25,v:15,a:1,m:12000,b:6,n:'Tram'},{l:17.7,w:1.5,v:20,a:1,m:30000,b:12,n:'Train'},{l:9.3,w:1.25,v:30,a:2.6,m:9000,b:5.4,n:'Lorry'},
   {l:1.75,w:.32,v:8.6,a:2.8,m:95,b:1.1,n:'City bike',s:[12,4]},{l:1.2,w:.28,v:5.8,a:2.6,m:100,b:.9,n:'E-scooter'}];
