@@ -52,8 +52,9 @@ let prog=0;const bar=(n,t)=>{prog=Math.max(prog,n);go.lastChild.style.width=prog
     Gfx.textures(tx);Gfx.backdrop(mp);const pal=m.pal.map(h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)));
     // one self-contained worker script, so it runs the same wherever the page is hosted
     const src=await Promise.all(['common.js','earcut.js','worker.js'].map(u=>fetch(u).then(r=>r.text()))),code=URL.createObjectURL(new Blob([src[0]+'\n'+src[1]+'\n;'+src[2].replace(/^importScripts.*$/m,'')],{type:'text/javascript'}));
-    for(let i=0;i<2;i++){const w=new Worker(code);w.busy=0;w.onerror=e=>console.error('worker',e.message);w.onmessage=({data})=>got(w,data);w.postMessage({rough:RG});w.postMessage({roads,pal,grid:m.grid});workers.push(w)}
-    await new Promise(r=>setTimeout(r));const R=parseRoads(roads);bar(.62);await new Promise(r=>setTimeout(r));
+    const CY_=await get('cycle.json').then(JSON.parse).catch(e=>(console.warn('cycle',e.message),null));
+    for(let i=0;i<2;i++){const w=new Worker(code);w.busy=0;w.onerror=e=>console.error('worker',e.message);w.onmessage=({data})=>got(w,data);w.postMessage({rough:RG});w.postMessage({roads,cyc:CY_,pal,grid:m.grid});workers.push(w)}
+    await new Promise(r=>setTimeout(r));const R=parseRoads(roads,CY_);bar(.62);await new Promise(r=>setTimeout(r));
     city=new City(R,m.grid);bar(.7);tunnels(R);pl=new Player(city,world);bus=new Transit(tr,city);
     pl.place(rc.legs[0].s[0]-60,rc.legs[0].s[1]-40);lanes();city.prepare(against);spots();
     bar(.72,'Building the streets');window.OSLO={hud,mapDraw,act,st,city,pl,bus,world,tiles,meta,Gfx,frame,tick,cam,inp,touch,hooks,say,begin,save,race:rc,MARK,docks,restock};Race(window.OSLO);requestAnimationFrame(loop);

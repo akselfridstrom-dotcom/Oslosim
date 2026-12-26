@@ -44,6 +44,7 @@ Live races still only work in the Claude version (`Net` in `race.js`).
 | `online.js`, `server/` | Shared records: the game's side, and the server |
 | `gfx.js`, `worker.js` | Drawing, and building the 3D shapes |
 | `common.js`, `earcut.js` | Data decoder, polygon triangulation |
+| `data/cycle.json` | Bike lanes: side, width and colour for each street, made from OpenStreetMap by `tools/city/cycle.py` |
 | `fonts/` | The Overpass typeface |
 | `data/` | The city, in tiles of 1 x 1 km, plus streets, transit and addresses |
 | `tools/extract/`, `tools/city/` | Scripts that made `data/` from the sources below |
