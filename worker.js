@@ -173,7 +173,7 @@ function build(ti,tj,text){
     fill(ras,rings,m);
     if(m===9)water.push(rings);if(m===16)parks.push(rings[0]);
   }
-  const quay=[];for(const rings of water)rings.forEach((q,h)=>{
+  const quay=[],noq=HOMES.flatMap(h=>h.t===ti+'_'+tj&&h.quay||[]),shore=(x,y)=>noq.some(([a,b,r])=>Math.hypot(a-ox-x,b-oy-y)<r);for(const rings of water)rings.forEach((q,h)=>{
     const wl=rings.lv,SI=wl===null?I[3]:WS,sz=wl===null?.3:wl+.012;
     const s=(area(q)>0?1:-1)*(h?-1:1),n=q.length;
     for(let i=0,j=n-2;i<n;j=i,i+=2){
@@ -194,7 +194,7 @@ function build(ti,tj,text){
   const edgeOf=self=>(x,y,z)=>!DK.some(([ax,ay,bx,by,h,za,zb,i])=>{if(i===self)return false;const dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1)));return Math.hypot(x-ax-dx*t,y-ay-dy*t)<h&&Math.abs(za+(zb-za)*t-z)<1.6});
   const onRoad=(x,y)=>{for(let i=0;i<RS.length;i+=5){const h=RS[i+4],ax=RS[i],ay=RS[i+1],dx=RS[i+2]-ax,dy=RS[i+3]-ay;if(Math.min(ax,ax+dx)-h>x||Math.max(ax,ax+dx)+h<x||Math.min(ay,ay+dy)-h>y||Math.max(ay,ay+dy)+h<y)continue;const t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1)));if(Math.hypot(x-ax-dx*t,y-ay-dy*t)<h)return true}return false};
   const Q2=[];for(const[ax,ay,bx,by,ex,ey,ta,tb,wl,l]of quay){const n=Math.max(1,Math.ceil(l/3));for(let i=0;i<n;i++){const a=i/n,b=(i+1)/n,m=(v,w,t)=>v+(w-v)*t;Q2.push([m(ax,bx,a),m(ay,by,a),m(ax,bx,b),m(ay,by,b),ex,ey,m(ta,tb,a),m(ta,tb,b),wl,l/n])}}
-  for(const[ax,ay,bx,by,ex,ey,ta,tb,wl,l]of Q2){const cov=onRoad((ax+bx)/2+ex*1.2,(ay+by)/2+ey*1.2);const c=rgbm(150,146,138,28),N=nrm(-ex,-ey,0),e=2.6,cp=rgbm(0,0,0,22);
+  for(const[ax,ay,bx,by,ex,ey,ta,tb,wl,l]of Q2){if(noq.length&&shore((ax+bx)/2,(ay+by)/2))continue;const cov=onRoad((ax+bx)/2+ex*1.2,(ay+by)/2+ey*1.2);const c=rgbm(150,146,138,28),N=nrm(-ex,-ey,0),e=2.6,cp=rgbm(0,0,0,22);
     quad(K,B.v(bx,by,wl-.5,0,-.5,0,1,N,c),B.v(ax,ay,wl-.5,l,-.5,0,1,N,c),B.v(ax,ay,ta,l,ta-wl,0,1,N,c),B.v(bx,by,tb,0,tb-wl,0,1,N,c));
     if(!cov)quad(J[0],M.v(ax,ay,ta+.03,0,0,0,0,UP,cp),M.v(bx,by,tb+.03,0,l,0,0,UP,cp),M.v(bx+ex*e,by+ey*e,tb+.03,e,l,0,0,UP,cp),M.v(ax+ex*e,ay+ey*e,ta+.03,e,0,0,0,UP,cp))}
   r.reset();
