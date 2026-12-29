@@ -14,9 +14,13 @@ Texts to paste into Play Console, the answers it asks for, and what to do in whi
 
 Keep `versionCode` higher than the last one on GitHub too, so that either can update the other.
 
-## Not ready yet
+## Pictures
 
-Pictures are missing: at least two screenshots from a phone, and a feature graphic of 1024 × 500. The icon is `icons/512.png`.
+- **Icon:** `icons/512.png`
+- **Feature graphic:** `play/feature.jpg`, 1024 × 500
+- **Phone screenshots:** `play/nb/` for Norsk and `play/en/` for English, seven of each, 1080 × 1920, in the order of their numbers
+
+They are taken from the game itself, in full quality and without contact with the servers, so no real player is in them. Take them again when the start page or the buttons change much.
 
 ## What players share
 
